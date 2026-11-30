@@ -1,0 +1,120 @@
+ZAINIUM SENTINEL (zsentinel)
+============================
+
+A lightweight security tool that sandboxes apps, tracks system calls, and
+protects files on Zainium OS and regular Linux distributions.
+
+Written in pure Rust using Linux Landlock and eBPF (aya), zsentinel runs
+build scripts, untrusted programs, and AI coding agents safely without
+needing C libraries or heavy containers.
+
+
+WHY ZAINIUM SENTINEL?
+---------------------
+
+Linux users often run build scripts, third-party apps, and AI coding agents
+that can access or change files anywhere on the system. Full containers are
+heavy to set up, and writing manual security rules is hard and easy to
+mess up.
+
+zsentinel puts Linux kernel security into a simple command-line tool:
+
+  * Safe File Access (Landlock):
+    Uses Linux Landlock (ABI V4+) to control which folders a program can
+    read or write before it starts. Even if the program is hacked, it
+    cannot touch files outside its allowed folders.
+
+  * Pure Rust Monitoring (eBPF / aya):
+    Watches program starts (execve), file opens, and network connections
+    directly from the Linux kernel using a BPF RingBuf. No libbpf or
+    runtime Clang is needed.
+
+  * Made for Zainium OS and Standard Linux:
+    Works natively with Zainium OS (protecting /overlayer/syshub and
+    locking down /overlayer/agents) and also works on standard Linux
+    systems like Arch, Fedora, Ubuntu, and Debian.
+
+  * Static and musl Ready:
+    Builds cleanly with musl libc into a single, portable binary.
+
+
+PROJECT LAYOUT
+--------------
+
+  zainium-sentinel/
+    sentinel-common/    Shared data types between kernel and userland
+    sentinel-ebpf/      aya eBPF kernel probes (bpfel-unknown-none)
+    sentinel-core/      Landlock rules, TOML reader, and policy builder
+    zsentinel-cli/      Main command-line tool (zsentinel)
+
+
+REQUIREMENTS
+------------
+
+  * Linux Kernel: 5.13+ for Landlock (6.7+ recommended for full ABI V4 and
+    network rules), with CONFIG_BPF_SYSCALL=y and CONFIG_DEBUG_INFO_BTF=y.
+  * Rust: Stable Rust for the CLI; Rust nightly + bpf-linker if you want
+    to build sentinel-ebpf from source.
+
+
+HOW TO BUILD
+------------
+
+1. Build the eBPF Probe:
+
+   cargo install bpf-linker
+   cargo +nightly build --manifest-path sentinel-ebpf/Cargo.toml \
+     --target bpfel-unknown-none -Z build-std=core --release
+
+2. Build the CLI (zsentinel):
+
+   cargo build --release --package zsentinel-cli
+
+The finished binary will be at:
+   target/release/zsentinel
+
+
+QUICK START
+-----------
+
+1. Create a Starter Policy:
+
+   zsentinel init-policy --output agent-policy.toml
+
+   Example agent-policy.toml:
+
+     name = "zainium-agent-default"
+     read_only_paths = [
+         "/overlayer/syshub",
+         "/usr",
+         "/lib",
+     ]
+     read_write_paths = [
+         "/overlayer/agents",
+         "/tmp",
+     ]
+
+2. Run a Program Inside the Sandbox:
+
+   zsentinel guard --policy agent-policy.toml -- ./my-agent-script.sh
+
+   If the script or any program it starts tries to write outside
+   read_write_paths, the Linux kernel blocks it right away (EACCES).
+
+
+SECURITY REPORTING
+------------------
+
+zsentinel is built by Zainium Dynamics with a focus on memory safety and
+kernel security. If you find a way to bypass the sandbox or spot a kernel
+bug, please report it using a private security advisory on GitHub instead
+of a public issue.
+
+
+LICENSE
+-------
+
+Licensed under the GNU General Public License v2.0 (GPL-2.0-only), matching
+the Linux kernel and keeping full compatibility with eBPF verifier rules.
+
+See LICENSE for full details.
