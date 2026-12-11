@@ -27,7 +27,9 @@ zsentinel puts Linux kernel security into a simple command-line tool:
   * Pure Rust Monitoring (eBPF / aya):
     Watches program starts (execve), file opens, and network connections
     directly from the Linux kernel using a BPF RingBuf. No libbpf or
-    runtime Clang is needed.
+    runtime Clang is needed. The Landlock sandbox needs no root; loading
+    the eBPF monitor needs root or CAP_BPF (on Zainium, through elevate),
+    since most distros turn off unprivileged BPF.
 
   * Made for Zainium OS and Standard Linux:
     Works natively with Zainium OS (protecting /overlayer/syshub and
@@ -53,6 +55,16 @@ REQUIREMENTS
 
   * Linux Kernel: 5.13+ for Landlock (6.7+ recommended for full ABI V4 and
     network rules), with CONFIG_BPF_SYSCALL=y and CONFIG_DEBUG_INFO_BTF=y.
+  * Privileges: the Landlock file sandbox needs none. Loading the eBPF
+    monitor needs root or CAP_BPF, since most distros disable unprivileged
+    BPF.
+  * Blocking (not just watching) uses the BPF LSM: CONFIG_BPF_LSM=y and
+    "bpf" in the active LSM list. Fedora usually has it; on Ubuntu add
+    lsm=...,bpf to the kernel command line and reboot. Without it zsentinel
+    still watches, it just cannot block from the LSM.
+  * zsentinel checks all of this at runtime (zsentinel doctor) and uses what
+    the kernel offers. If a control cannot be enforced it says so instead of
+    running unconfined. Zainium's own kernel already has everything on.
   * Rust: Stable Rust for the CLI; Rust nightly + bpf-linker if you want
     to build sentinel-ebpf from source.
 

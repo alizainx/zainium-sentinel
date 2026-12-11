@@ -8,8 +8,10 @@ version; this is the longer one, kept so the plan doesn't drift.
 zsentinel runs a program and keeps it in a box. Up front it decides which folders
 the program can read and write, using Landlock. While it runs, it watches from
 the kernel what the program actually does (the programs it starts, the files it
-opens, the sockets it opens) using eBPF through the aya crate. No root, no daemon,
-no C. One static binary.
+opens, the sockets it opens) using eBPF through the aya crate. Confining with
+Landlock needs no root. The eBPF watching needs root or CAP_BPF on most distros,
+since they turn off unprivileged BPF; on Zainium that goes through elevate. No
+daemon, no C, one static binary.
 
 Two halves. Landlock stops the program reaching anything outside its box. The
 eBPF side records what it did, so you can look afterwards or block things while
@@ -55,6 +57,22 @@ tie into fs-verity, elevate and the /overlayer/agents layer.
   musl into one binary.
 * Optional terminal UI (ratatui): watch live which process is using which file,
   capability or port, and lock it down from there.
+
+## Where it runs
+
+Any recent Linux. It does not assume the kernel has everything, it checks (that
+is `doctor`) and uses what is there.
+
+* Landlock on and active: the file sandbox works. If it is missing, `guard`
+  refuses rather than run something unconfined and call it safe.
+* BPF and BTF present (Ubuntu and Fedora both ship them): the eBPF watching
+  works, with root or CAP_BPF.
+* BPF LSM in the active lsm list: block-on-violation works. Fedora usually has
+  it; on Ubuntu you add `lsm=...,bpf` to the kernel command line and reboot.
+  Without it the tool still watches, it just cannot block from the LSM (seccomp
+  can still deny syscalls).
+
+Zainium's kernel already has all of this on, so everything works out of the box.
 
 ## Crates
 
