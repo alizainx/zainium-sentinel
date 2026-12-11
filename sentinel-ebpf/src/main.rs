@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only OR MIT
+// Copyright (c) 2026 Zainium Dynamics
+
 
 #![no_std]
 #![no_main]

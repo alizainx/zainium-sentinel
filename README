@@ -140,3 +140,11 @@ verifier permits the GPL-only BPF helpers it uses; its Rust source is offered
 under MIT as part of the dual license above. Unless you state otherwise, any
 contribution you submit for inclusion shall be dual licensed as above, without
 any additional terms.
+
+
+COPYRIGHT
+---------
+
+Copyright (c) 2026 Zainium Dynamics. Every source file carries an
+SPDX-License-Identifier header; the userland is Apache-2.0 OR MIT and the eBPF
+program is GPL-2.0-only OR MIT.
