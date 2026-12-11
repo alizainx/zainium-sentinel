@@ -134,20 +134,13 @@ rather than replace it.
 | **M6** | Runner adapter: drop zsentinel in front of an AI agent's shell tool |
 | **M7** | Docs, musl static release, packaging (zex and crates.io), first tag |
 
-## 8. Funding
-
-zsentinel is a public-good security primitive. For grant programs such as
-[NLnet / NGI Zero](https://nlnet.nl/), the framing is **unprivileged Linux
-process and supply-chain isolation** — a general-purpose, open-source tool any
-project can adopt, independent of any one vendor or use case.
-
-## 9. Licensing
+## 8. Licensing
 
 Userland crates are dual **Apache-2.0 OR MIT** (the Rust ecosystem convention).
 The in-kernel eBPF program keeps a GPL-compatible license string so the verifier
 allows the GPL-only BPF helpers it uses — see the README for the details.
 
-## 10. Status
+## 9. Status
 
 Early. `sentinel-core`, `sentinel-common`, `sentinel-ebpf` and `zsentinel-cli`
 exist; Landlock confinement and the CLI are the first working pieces. The eBPF
