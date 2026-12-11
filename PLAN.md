@@ -1,148 +1,114 @@
-# Zainium Sentinel (zsentinel) — plan
+# Zainium Sentinel (zsentinel)
 
-The complete plan for zsentinel: what it is, how it is built, and in what order.
-The README is the short version; this document is the source of truth for scope.
+Working notes on what this is and where it's headed. The README is the short
+version; this is the longer one, kept so the plan doesn't drift.
 
-It is written to match the project as it actually stands — a pure-Rust tool built
-on **Linux Landlock** (enforcement) and **eBPF via aya** (observation) — and the
-earlier research positioning: confine and audit untrusted code, build steps and
-AI coding agents, with a drop-in path into existing runners.
+## The idea
 
-## 1. What it is
+zsentinel runs a program and keeps it in a box. Up front it decides which folders
+the program can read and write, using Landlock. While it runs, it watches from
+the kernel what the program actually does (the programs it starts, the files it
+opens, the sockets it opens) using eBPF through the aya crate. No root, no daemon,
+no C. One static binary.
 
-zsentinel is a small, unprivileged **sandbox and audit layer** for Linux. Given a
-command and a policy it:
+Two halves. Landlock stops the program reaching anything outside its box. The
+eBPF side records what it did, so you can look afterwards or block things while
+they happen.
 
-1. **confines** the process before it starts — which folders it may read or
-   write — using **Landlock** (needs no root);
-2. **execs** the command inside that confinement;
-3. **observes** what the process actually does — the programs it starts, the
-   files it opens, the network it reaches — from the kernel using a pure-Rust
-   **eBPF** probe (aya), and records it as an audit trail.
+It should be useful on any Linux machine, and do more on Zainium OS, where it can
+tie into fs-verity, elevate and the /overlayer/agents layer.
 
-Enforcement answers *"it cannot touch anything outside its allowed folders"*.
-Observation answers *"show me exactly what it did"*. Together they make it safe
-to run code you do not fully trust — and to prove, afterwards, what it touched.
+## What it should do
 
-## 2. The problem
+1. Generate a policy by watching it.
 
-You constantly run code you did not write and cannot fully trust: build scripts,
-third-party dependencies (the supply chain), downloaded tools, and increasingly
-**AI coding agents** that run commands on your behalf. The usual answers are
-heavy (containers, VMs), need root, or are all-or-nothing — and none of them give
-you a clean record of what the process actually did.
+   Writing Landlock or AppArmor rules by hand is tedious and easy to get wrong.
+   So run the program once under zsentinel, let it log every file, socket and
+   capability it touched, and print a tight Landlock + eBPF profile from that. In
+   the TUI that's the [G]enerate Sandbox button. This is the part that gets people
+   to actually use the kernel's security features instead of leaving them off.
 
-zsentinel fills that gap with a single, unprivileged command-line tool.
+2. Guard and audit untrusted runs.
 
-## 3. Goals and non-goals
+   Build scripts, zex package recipes and AI coding agents all run code you did
+   not write. Point zsentinel at them and it watches at the kernel level. If a
+   dependency's build script suddenly reads an ssh key, or an agent opens a
+   connection to an address it has no reason to touch, the eBPF/LSM hook can block
+   it and write it to a signed audit log: a record of what ran and what it
+   touched, close to an SBOM / provenance trail. On Zainium this sits in front of
+   /overlayer/agents.
 
-**Goals**
+3. Turn a kernel failure into a repro.
 
-- Works **unprivileged** — no root, no setuid, no daemon.
-- **Pure Rust**, no C libraries, no libbpf or runtime Clang (aya compiles the
-  eBPF probe from Rust).
-- **Small and auditable** — the kind of security tool a reviewer can read and
-  trust; written by hand, `unsafe` kept to the kernel shims and justified.
-- **Static / musl ready** — one portable binary.
-- **Explicit policy** — a short, declarative TOML profile; no implicit magic.
-- **Audit trail** — a structured record of what ran.
-- Native to **Zainium OS** (protect `/overlayer/syshub`, lock down
-  `/overlayer/agents`) and to standard Linux (Arch, Fedora, Ubuntu, Debian).
+   For our own kernel (linux-zainium) and for upstream work. If a syscall sequence
+   trips a WARN/BUG or a Landlock regression, capture that sequence and its eBPF
+   trace and pack it into a small standalone Rust test someone can run, the sort of
+   thing you can send to LKML. This one is later and experimental, but it is where
+   the kernel-dev crowd actually is.
 
-**Non-goals**
+## How it ships
 
-- Not a container runtime, image format, or orchestrator.
-- Not a VM or hypervisor.
-- Not a replacement for system-wide MAC policy (SELinux/AppArmor).
-- Not a resource limiter — use cgroups for CPU/memory/PIDs.
-- Not a defense against kernel 0-days or hardware side channels.
+* A normal Rust CLI you `cargo install`. Runs on Ubuntu, Fedora, Arch and Zainium.
+* Deeper hooks on Zainium (fs-verity, elevate) but never required. It stays
+  standalone, not welded to zex or /overlayer.
+* Pure Rust via aya. No libbpf, no Clang/LLVM at runtime. Builds static against
+  musl into one binary.
+* Optional terminal UI (ratatui): watch live which process is using which file,
+  capability or port, and lock it down from there.
 
-## 4. Architecture
+## Crates
 
-A Cargo workspace of four crates:
+Current workspace:
 
-```
-zainium-sentinel/
-  sentinel-common/   shared data types passed between the kernel probe and userland
-  sentinel-ebpf/     aya eBPF kernel probes (target bpfel-unknown-none)
-  sentinel-core/     Landlock rules, TOML policy reader, policy builder
-  zsentinel-cli/     the `zsentinel` command-line tool
-```
+* sentinel-common: types shared between the kernel probe and userland.
+* sentinel-ebpf: the aya probes (execve, open, connect, ...) feeding a RingBuf.
+* sentinel-core: Landlock rules, the policy format, the profile builder.
+* zsentinel-cli: the `zsentinel` command (init-policy, guard, later watch /
+  doctor / audit).
 
-**Enforcement — Landlock (ABI V4+).** `sentinel-core` turns a policy's
-`read_only_paths` / `read_write_paths` into a Landlock ruleset applied to the
-process (and everything it starts) before `exec`. Anything outside the policy is
-denied by the kernel with `EACCES`, even if the program is compromised. ABI V4
-(kernel 6.7+) adds network rules.
+sentinel-core and zsentinel-cli are empty for now. They get written by hand.
 
-**Observation — eBPF / aya.** `sentinel-ebpf` attaches small kernel probes for
-`execve`, file opens and network connections and streams events to userland over
-a BPF **RingBuf**, using types shared through `sentinel-common`. No libbpf, no
-runtime Clang — aya builds the probe from Rust.
+## Policy
 
-**CLI.** `zsentinel`:
-
-| command | does |
-|---------|------|
-| `init-policy --output P.toml` | writes a starter policy |
-| `guard --policy P.toml -- <cmd>` | runs `<cmd>` confined to the policy, observed |
-| `doctor` *(planned)* | reports what the host kernel can enforce |
-| `audit <log>` *(planned)* | summarises what a guarded run touched |
-
-**Policy (TOML).**
+TOML, read by sentinel-core:
 
 ```toml
-name = "zainium-agent-default"
-read_only_paths  = ["/overlayer/syshub", "/usr", "/lib"]
-read_write_paths = ["/overlayer/agents", "/tmp"]
+name = "zainium-ai-agent"
+read_only_paths  = ["/overlayer/syshub"]
+read_write_paths = ["/overlayer/agents/workspace", "/tmp"]
 ```
 
-Starter policies live in [`policies/`](policies/).
+Starter policies live in policies/.
 
-## 5. Security model
+## What it does and does not cover
 
-- **Trusted:** the kernel's Landlock/eBPF implementation and zsentinel's own
-  small, audited code.
-- **Untrusted:** the guarded process — assume it is adversarial.
-- **Protects:** the host filesystem outside the policy; gives a record of
-  process starts, file opens and network attempts.
-- **Does not protect against:** kernel vulnerabilities, hardware side channels,
-  resource exhaustion (use cgroups), or anything that fundamentally needs root to
-  contain.
-- **Fails closed:** if the kernel cannot enforce the policy, say so and refuse
-  rather than running unconfined.
+Trust the kernel's Landlock and eBPF, and zsentinel's own code. Treat the guarded
+program as hostile. It protects the filesystem outside the policy and gives a
+record of what ran. It will not save you from a kernel bug, a hardware side
+channel, or a program eating all your RAM (use cgroups for that), and anything
+that genuinely needs root to contain is out of scope. If the kernel cannot enforce
+what the policy asks for, it should say so and refuse, not run unconfined.
 
-## 6. Running AI coding agents
+## Rough order
 
-A common case, and the one that motivated the audit layer: an autonomous agent
-runs shell commands on your machine. Under zsentinel the agent's process tree is
-confined to a workspace (read the project and toolchain, write only the workspace
-and `/tmp`), the base system and `/overlayer/agents` are protected, and every
-program it starts, file it opens and connection it makes is recorded. It is meant
-to drop in front of an existing runner (for example a coding agent's shell tool)
-rather than replace it.
+1. Landlock confinement + `guard` + `init-policy` (started).
+2. eBPF probes (execve, open, connect) over a RingBuf, event types in
+   sentinel-common.
+3. The watch-and-generate flow, plus a signed audit log.
+4. `doctor` (what can this kernel enforce) and `audit` (read a log back).
+5. The ratatui TUI with the [G]enerate button.
+6. Block-on-violation via an eBPF/LSM hook, and the guardrail for recipes and
+   agents.
+7. The LKML repro mode (experimental).
+8. musl static release, packaging (zex and crates.io), first tag.
 
-## 7. Roadmap
+## Licensing
 
-| Milestone | Deliverable |
-|-----------|-------------|
-| **M1** | Landlock filesystem confinement + `guard` + `init-policy` (done / in progress) |
-| **M2** | eBPF probes (execve, open, connect) over RingBuf; event types in `sentinel-common` |
-| **M3** | Audit trail: collect events into a structured log + `audit` summary |
-| **M4** | `doctor` — host capability report (Landlock ABI, BPF, kernel) |
-| **M5** | Network rules (Landlock ABI V4) and an opt-in no-network mode |
-| **M6** | Runner adapter: drop zsentinel in front of an AI agent's shell tool |
-| **M7** | Docs, musl static release, packaging (zex and crates.io), first tag |
+Userland is Apache-2.0 OR MIT. sentinel-ebpf stays GPL-2.0-only OR MIT, and its
+in-kernel license string is "Dual MIT/GPL" so the verifier lets it use the
+GPL-only BPF helpers.
 
-## 8. Licensing
+## Status
 
-Userland crates are dual **Apache-2.0 OR MIT** (the Rust ecosystem convention).
-The in-kernel eBPF program keeps a GPL-compatible license string so the verifier
-allows the GPL-only BPF helpers it uses — see the README for the details.
-
-## 9. Status
-
-Early. `sentinel-core`, `sentinel-common`, `sentinel-ebpf` and `zsentinel-cli`
-exist; Landlock confinement and the CLI are the first working pieces. The eBPF
-audit path, `doctor` and `audit` are next. Code lands milestone by milestone,
-written by hand.
+Early. The crates exist; Landlock confinement and the CLI are the first pieces.
+Everything above this line is the plan, not done yet.
