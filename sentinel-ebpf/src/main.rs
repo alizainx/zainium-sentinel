@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only OR MIT
 // Copyright (c) 2026 Zainium Dynamics
 
-
 #![no_std]
 #![no_main]
 
@@ -52,7 +51,5 @@ fn try_trace_execve(_ctx: TracePointContext) -> Result<u32, u32> {
 
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo) -> ! {
-    unsafe {
-        core::hint::unreachable_unchecked()
-    }
+    unsafe { core::hint::unreachable_unchecked() }
 }
