@@ -1,0 +1,18 @@
+[package]
+name = "zsentinel-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "zsentinel"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tokio.workspace = true
+aya.workspace = true
+aya-log.workspace = true
+sentinel-core = { path = "../sentinel-core" }
+sentinel-common = { path = "../sentinel-common", features = ["user"] }
