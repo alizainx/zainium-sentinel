@@ -13,9 +13,12 @@ read_only_paths = [
     "/lib",
     "/lib64",
     "/etc",
+    "/proc",
+    "/dev/urandom",
     "./",
 ]
 
 read_write_paths = [
     "/tmp",
+    "/dev/null",
 ]

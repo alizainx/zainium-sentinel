@@ -13,10 +13,13 @@ read_only_paths = [
     "/lib",
     "/lib64",
     "/etc",
+    "/proc",
+    "/dev/urandom",
     "./",          # the source tree
 ]
 
 read_write_paths = [
     "./target",    # build output
     "/tmp",
+    "/dev/null",
 ]
