@@ -1,0 +1,24 @@
+# zsentinel policy — AI coding agent on a standard Linux distribution
+#
+# For Arch, Fedora, Ubuntu, Debian and the like: the agent may read the system
+# and toolchain, and write only your project and scratch space. Point
+# read_write_paths at your project before running; some programs also need
+# /dev/null, /dev/urandom or /proc — add them if a run is blocked.
+#
+#   zsentinel guard --policy policies/ai-agent-linux.toml -- <your agent command>
+
+name = "ai-agent-linux"
+
+read_only_paths = [
+    "/usr",
+    "/lib",
+    "/lib64",
+    "/bin",
+    "/etc",
+    "/opt",
+]
+
+read_write_paths = [
+    "/home/you/project",   # <-- change to your project directory
+    "/tmp",
+]

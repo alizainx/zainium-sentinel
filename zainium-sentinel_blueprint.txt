@@ -1,0 +1,25 @@
+Project Tree
+
+zainium-sentinel/
+├-- Cargo.lock
+├-- Cargo.toml
+├-- LICENSE
+├-- README
+│
+├-- sentinel-common/
+│ ├-- Cargo.toml
+│ └-- src/
+│  └-- lib.rs
+│
+├-- sentinel-core/
+│ └-- src/
+│  └-- lib.rs
+│
+├-- sentinel-ebpf/
+│ ├-- Cargo.toml
+│ └-- src/
+│  └-- main.rs
+│
+└-- zsentinel-cli/
+ └-- src/
+  └-- main.rs

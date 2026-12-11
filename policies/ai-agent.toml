@@ -1,0 +1,22 @@
+# zsentinel policy — AI coding agent on Zainium OS
+#
+# Confines an autonomous coding agent (for example a shell tool driven by an AI
+# assistant). It may read the sealed base and toolchain and write only its own
+# workspace and scratch space; the base and other agents' instructions stay
+# protected, so a hijacked or mistaken agent cannot change the system.
+#
+#   zsentinel guard --policy policies/ai-agent.toml -- <your agent command>
+#
+# Edit read_write_paths to point at the workspace your agent should own.
+
+name = "zainium-ai-agent"
+
+read_only_paths = [
+    "/overlayer/syshub",   # the sealed base: programs, libraries, toolchain, etc
+    "/overlayer/zexlib",   # installed userland software
+]
+
+read_write_paths = [
+    "/overlayer/agents/workspace",  # the agent's own working area
+    "/tmp",                         # scratch
+]

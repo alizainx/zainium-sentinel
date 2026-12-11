@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = [
+    "sentinel-common",
+    "sentinel-ebpf",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+authors = ["Ali Zain <heyalizain@gmail.com>"]
+repository = "https://github.com/alizainx/zainium-sentinel"
+
+[workspace.dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+landlock = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+tokio = { version = "1.40", features = ["full"] }
+aya = { version = "0.13", features = ["async_tokio"] }
+aya-log = "0.2"

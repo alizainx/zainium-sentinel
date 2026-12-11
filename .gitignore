@@ -1,0 +1,8 @@
+# Rust build output
+/target
+**/target
+
+# Editor / OS cruft
+*.rs.bk
+*.swp
+.DS_Store

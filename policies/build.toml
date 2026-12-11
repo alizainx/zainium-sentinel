@@ -1,0 +1,22 @@
+# zsentinel policy — confine a build
+#
+# Run a build or a dependency's build script so it can read the toolchain and the
+# source tree, but write only the build output and scratch space. Keeps a
+# compromised or over-eager build script out of the rest of the system.
+#
+#   zsentinel guard --policy policies/build.toml -- cargo build --release
+
+name = "build"
+
+read_only_paths = [
+    "/usr",
+    "/lib",
+    "/lib64",
+    "/etc",
+    "./",          # the source tree
+]
+
+read_write_paths = [
+    "./target",    # build output
+    "/tmp",
+]

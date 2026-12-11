@@ -1,0 +1,21 @@
+# zsentinel policy — read-only
+#
+# Strictest useful profile: the program may read the system and the current
+# directory, and write nothing but scratch. Good for inspecting or running an
+# untrusted tool that should not change anything.
+#
+#   zsentinel guard --policy policies/read-only.toml -- ./untrusted-tool
+
+name = "read-only"
+
+read_only_paths = [
+    "/usr",
+    "/lib",
+    "/lib64",
+    "/etc",
+    "./",
+]
+
+read_write_paths = [
+    "/tmp",
+]
