@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Format, lint and build the userland (everything except the eBPF probe).
+  userland:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add rustfmt and clippy
+        run: rustup component add rustfmt clippy
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --exclude sentinel-ebpf --all-targets -- -D warnings
+      - name: Build
+        run: cargo build --workspace --exclude sentinel-ebpf
+
+  # Build the eBPF probe on its own target (nightly + build-std + bpf-linker).
+  ebpf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install nightly with rust-src
+        run: rustup toolchain install nightly --component rust-src
+      - name: Install bpf-linker
+        run: cargo install bpf-linker
+      - name: Build eBPF probe
+        run: |
+          cargo +nightly build --manifest-path sentinel-ebpf/Cargo.toml \
+            --target bpfel-unknown-none -Z build-std=core --release
