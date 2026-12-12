@@ -2,7 +2,9 @@
 resolver = "2"
 members = [
     "sentinel-common",
+    "sentinel-core",
     "sentinel-ebpf",
+    "zsentinel-cli",
 ]
 
 [workspace.package]
