@@ -4,5 +4,7 @@
 //! sentinel-core: the policy format and the Landlock sandbox.
 
 pub mod policy;
+pub mod sandbox;
 
 pub use policy::{Policy, is_zainium, starter_policy};
+pub use sandbox::{Enforcement, ResolvedPaths, apply, resolve_paths};
