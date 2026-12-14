@@ -5,6 +5,8 @@
 
 pub mod policy;
 pub mod sandbox;
+pub mod workspace;
 
-pub use policy::{Policy, is_zainium, starter_policy};
+pub use policy::{Policy, agent_policy, is_zainium, starter_policy};
 pub use sandbox::{Enforcement, ResolvedPaths, apply, resolve_paths};
+pub use workspace::{Workspace, default_workspace};

@@ -22,6 +22,11 @@ pub struct Policy {
     /// Paths the program may read, execute, create, change and delete.
     #[serde(default)]
     pub read_write_paths: Vec<PathBuf>,
+
+    /// Optional agent workspace: created if missing, writable, and the
+    /// guarded program's HOME and TMPDIR point inside it. `~/` is allowed.
+    #[serde(default)]
+    pub workspace: Option<PathBuf>,
 }
 
 impl Policy {
@@ -43,7 +48,10 @@ impl Policy {
         if self.name.trim().is_empty() {
             bail!("`name` must not be empty");
         }
-        if self.read_only_paths.is_empty() && self.read_write_paths.is_empty() {
+        if self.read_only_paths.is_empty()
+            && self.read_write_paths.is_empty()
+            && self.workspace.is_none()
+        {
             bail!("the policy allows no paths at all, so no program could even start");
         }
         Ok(())
@@ -63,6 +71,44 @@ pub fn starter_policy() -> &'static str {
     } else {
         STARTER_POLICY_LINUX
     }
+}
+
+/// An agent policy for this machine: the only writable place is `workspace`
+/// (plus /dev/null and /dev/tty). No /tmp and no /dev/shm on purpose.
+pub fn agent_policy(workspace: &Path) -> String {
+    let base = if is_zainium() {
+        "    \"/overlayer/syshub\",        # the system: programs, libraries, musl loader, /etc\n    \"/overlayer/zexlib/union\",  # software installed with zex, and glibc\n"
+    } else {
+        "    \"/usr\",\n    \"/lib\",\n    \"/lib64\",\n    \"/bin\",\n    \"/etc\",\n    \"/opt\",\n"
+    };
+    // A TOML string value, quoted and escaped.
+    let ws = toml::Value::String(workspace.to_string_lossy().into_owned());
+    format!(
+        r#"# zsentinel policy (AI agent)
+#
+# The agent may write only its workspace. /tmp and /dev/shm are not granted:
+# guard points HOME and TMPDIR inside the workspace instead.
+#
+#   zsentinel guard --policy this-file.toml -- <agent command>
+
+name = "ai-agent"
+
+# The one writable folder. Created (mode 0700) if missing.
+workspace = {ws}
+
+# Read and execute, never change.
+read_only_paths = [
+{base}    "/proc",
+    "/dev/urandom",
+]
+
+# Read and write. Nothing shared like /tmp.
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+"#
+    )
 }
 
 /// Starter policy for Zainium OS (Dualayer Hierarchy Standard layout).
@@ -140,8 +186,31 @@ mod tests {
         for text in [
             include_str!("../../policies/build.toml"),
             include_str!("../../policies/read-only.toml"),
+            include_str!("../../policies/ai-agent.toml"),
+            include_str!("../../policies/ai-agent-linux.toml"),
         ] {
             Policy::from_toml_str(text).unwrap();
+        }
+    }
+
+    #[test]
+    fn agent_policy_has_workspace_and_no_tmp() {
+        let p = Policy::from_toml_str(&agent_policy(Path::new("/w/a \"b\""))).unwrap();
+        assert_eq!(p.workspace, Some(PathBuf::from("/w/a \"b\"")));
+        assert!(!p.read_write_paths.contains(&PathBuf::from("/tmp")));
+    }
+
+    #[test]
+    fn shipped_agent_policies_do_not_grant_shared_tmp() {
+        for text in [
+            include_str!("../../policies/ai-agent.toml"),
+            include_str!("../../policies/ai-agent-linux.toml"),
+        ] {
+            let p = Policy::from_toml_str(text).unwrap();
+            assert!(p.workspace.is_some());
+            for shared in ["/tmp", "/dev/shm"] {
+                assert!(!p.read_write_paths.contains(&PathBuf::from(shared)));
+            }
         }
     }
 

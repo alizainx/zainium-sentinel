@@ -1,13 +1,19 @@
 # zsentinel policy — AI coding agent on a standard Linux distribution
 #
 # For Arch, Fedora, Ubuntu, Debian and the like: the agent may read the system
-# and toolchain, and write only your project and scratch space. Change the
-# project path below before running. /proc and the /dev entries are what most
-# programs need just to start.
+# and toolchain, and write only its own workspace.
 #
 #   zsentinel guard --policy policies/ai-agent-linux.toml -- <your agent command>
+#
+# /tmp and /dev/shm are left out on purpose: they are shared, world-writable
+# tmpfs. guard gives the agent a private <workspace>/tmp and points HOME, TMPDIR
+# and the XDG folders inside the workspace. One workspace per agent: pass
+# --workspace ~/agent-workspace/<id>.
 
 name = "ai-agent-linux"
+
+# The agent's only writable folder. Created (0700) if missing.
+workspace = "~/agent-workspace"
 
 read_only_paths = [
     "/usr",
@@ -21,8 +27,6 @@ read_only_paths = [
 ]
 
 read_write_paths = [
-    "/home/you/project",   # <-- change to your project directory
-    "/tmp",
     "/dev/null",
     "/dev/tty",
 ]

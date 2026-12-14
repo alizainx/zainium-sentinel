@@ -2,27 +2,30 @@
 #
 # Confines an autonomous coding agent (for example a shell tool driven by an AI
 # assistant). It may read the sealed base and toolchain and write only its own
-# workspace and scratch space; the base and other agents' instructions stay
-# protected, so a hijacked or mistaken agent cannot change the system.
+# workspace, so a hijacked or mistaken agent cannot change the system, other
+# agents' work, or leave anything in shared scratch space.
 #
 #   zsentinel guard --policy policies/ai-agent.toml -- <your agent command>
 #
-# Point read_write_paths at the workspace your agent should own. /proc and the
-# /dev entries below are what most programs need just to start; drop them only
-# if you know the agent does not.
+# /tmp and /dev/shm are left out on purpose: they are shared, world-writable
+# tmpfs. guard gives the agent a private <workspace>/tmp and points HOME, TMPDIR
+# and the XDG folders inside the workspace. One workspace per agent: pass
+# --workspace /overlayer/agents/<id>/workspace. /overlayer/agents belongs to
+# root, so create the workspace once with elevate and chown it to the agent user.
 
 name = "zainium-ai-agent"
 
+# The agent's only writable folder. Created (0700) if missing.
+workspace = "/overlayer/agents/workspace"
+
 read_only_paths = [
-    "/overlayer/syshub",   # the sealed base: programs, libraries, toolchain, etc
-    "/overlayer/zexlib",   # installed userland software
-    "/proc",               # runtimes and shells read this to start
-    "/dev/urandom",        # randomness
+    "/overlayer/syshub",         # the sealed base: programs, libraries, toolchain, etc
+    "/overlayer/zexlib/union",   # installed userland software
+    "/proc",                     # runtimes and shells read this to start
+    "/dev/urandom",              # randomness
 ]
 
 read_write_paths = [
-    "/overlayer/agents/workspace",  # the agent's own working area
-    "/tmp",                         # scratch
-    "/dev/null",                    # the bit bucket
-    "/dev/tty",                     # the terminal
+    "/dev/null",                 # the bit bucket
+    "/dev/tty",                  # the terminal
 ]

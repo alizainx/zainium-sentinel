@@ -610,6 +610,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "landlock",
+ "libc",
  "sentinel-common",
  "serde",
  "toml",
