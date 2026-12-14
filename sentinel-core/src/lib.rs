@@ -2,5 +2,7 @@
 // Copyright (c) 2026 Zainium Dynamics
 
 //! sentinel-core: the policy format and the Landlock sandbox.
-//!
-//! Empty for now. Phase 1 adds the `Policy` type and the Landlock code here.
+
+pub mod policy;
+
+pub use policy::{Policy, is_zainium, starter_policy};

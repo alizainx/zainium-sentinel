@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+// Copyright (c) 2026 Zainium Dynamics
+
+//! The policy file: which paths a guarded program may read, and which it may write.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use serde::Deserialize;
+
+/// One policy, as read from a TOML file.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Policy {
+    /// A short name, printed when the policy is applied.
+    pub name: String,
+
+    /// Paths the program may read and execute, but not change.
+    #[serde(default)]
+    pub read_only_paths: Vec<PathBuf>,
+
+    /// Paths the program may read, execute, create, change and delete.
+    #[serde(default)]
+    pub read_write_paths: Vec<PathBuf>,
+}
+
+impl Policy {
+    /// Parse a policy from TOML text and check it makes sense.
+    pub fn from_toml_str(text: &str) -> Result<Self> {
+        let policy: Policy = toml::from_str(text).context("the policy is not valid")?;
+        policy.validate()?;
+        Ok(policy)
+    }
+
+    /// Read a policy file from disk.
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("cannot read policy file {}", path.display()))?;
+        Self::from_toml_str(&text).with_context(|| format!("in policy file {}", path.display()))
+    }
+
+    fn validate(&self) -> Result<()> {
+        if self.name.trim().is_empty() {
+            bail!("`name` must not be empty");
+        }
+        if self.read_only_paths.is_empty() && self.read_write_paths.is_empty() {
+            bail!("the policy allows no paths at all, so no program could even start");
+        }
+        Ok(())
+    }
+}
+
+/// True on Zainium OS, where the whole system lives under /overlayer/syshub
+/// and there is no /usr, /bin or /lib at the root.
+pub fn is_zainium() -> bool {
+    Path::new("/overlayer/syshub").is_dir()
+}
+
+/// The starter policy that fits this machine.
+pub fn starter_policy() -> &'static str {
+    if is_zainium() {
+        STARTER_POLICY_ZAINIUM
+    } else {
+        STARTER_POLICY_LINUX
+    }
+}
+
+/// Starter policy for Zainium OS (Dualayer Hierarchy Standard layout).
+pub const STARTER_POLICY_ZAINIUM: &str = r#"# zsentinel policy (Zainium OS)
+#
+# Run a program with:
+#   zsentinel guard --policy this-file.toml -- <program> [args...]
+#
+# Everything not listed here is off limits. Relative paths are taken from the
+# directory you run zsentinel in. Paths that do not exist are skipped.
+
+name = "starter"
+
+# Read and execute, never change.
+read_only_paths = [
+    "/overlayer/syshub",        # the system: programs, libraries, musl loader, /etc
+    "/overlayer/zexlib/union",  # software installed with zex, and glibc
+    "/proc",
+    "/dev/urandom",
+    "./",
+]
+
+# Read, execute, create, change and delete.
+read_write_paths = [
+    "/tmp",
+    "/dev/null",
+]
+"#;
+
+/// Starter policy for other Linux distributions (FHS layout).
+pub const STARTER_POLICY_LINUX: &str = r#"# zsentinel policy (Linux)
+#
+# Run a program with:
+#   zsentinel guard --policy this-file.toml -- <program> [args...]
+#
+# Everything not listed here is off limits. Relative paths are taken from the
+# directory you run zsentinel in. Paths that do not exist are skipped.
+
+name = "starter"
+
+# Read and execute, never change.
+read_only_paths = [
+    "/usr",
+    "/lib",
+    "/lib64",
+    "/bin",
+    "/etc",
+    "/proc",
+    "/dev/urandom",
+    "./",
+]
+
+# Read, execute, create, change and delete.
+read_write_paths = [
+    "/tmp",
+    "/dev/null",
+]
+"#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starter_policies_parse() {
+        for text in [STARTER_POLICY_ZAINIUM, STARTER_POLICY_LINUX] {
+            let p = Policy::from_toml_str(text).unwrap();
+            assert_eq!(p.name, "starter");
+            assert!(p.read_write_paths.contains(&PathBuf::from("/tmp")));
+        }
+    }
+
+    #[test]
+    fn shipped_policies_parse() {
+        for text in [
+            include_str!("../../policies/build.toml"),
+            include_str!("../../policies/read-only.toml"),
+        ] {
+            Policy::from_toml_str(text).unwrap();
+        }
+    }
+
+    #[test]
+    fn misspelled_key_is_an_error() {
+        let text = "name = \"x\"\nread_only_paths = [\"/usr\"]\nreadwrite_paths = [\"/tmp\"]\n";
+        assert!(Policy::from_toml_str(text).is_err());
+    }
+
+    #[test]
+    fn policy_with_no_paths_is_an_error() {
+        assert!(Policy::from_toml_str("name = \"x\"\n").is_err());
+    }
+}
