@@ -89,29 +89,39 @@ The finished binary will be at:
 QUICK START
 -----------
 
-1. Create a Starter Policy:
+1. Create a Policy:
 
-   zsentinel init-policy --output agent-policy.toml
+   zsentinel init-policy --agent --output agent-policy.toml
 
-   Example agent-policy.toml:
+   init-policy looks at the machine and writes paths that fit it. On
+   Zainium OS (no /usr, /bin or /lib at the root) it allows the system under
+   /overlayer; elsewhere /usr, /lib, /bin and /etc. Without --agent it writes
+   a general starter policy instead. The agent policy on Zainium:
 
-     name = "zainium-agent-default"
+     name = "ai-agent"
+     workspace = "/overlayer/agents/workspace"
      read_only_paths = [
          "/overlayer/syshub",
-         "/usr",
-         "/lib",
+         "/overlayer/zexlib/union",
+         "/proc",
+         "/dev/urandom",
      ]
      read_write_paths = [
-         "/overlayer/agents",
-         "/tmp",
+         "/dev/null",
+         "/dev/tty",
      ]
+
+   The workspace is the agent's only writable folder. guard creates it
+   (mode 0700) with a private tmp/ inside, and points HOME, TMPDIR and the
+   XDG folders there. /tmp and /dev/shm are never granted to an agent.
 
 2. Run a Program Inside the Sandbox:
 
    zsentinel guard --policy agent-policy.toml -- ./my-agent-script.sh
 
-   If the script or any program it starts tries to write outside
-   read_write_paths, the Linux kernel blocks it right away (EACCES).
+   If the script or any program it starts tries to write outside its
+   workspace and read_write_paths, the Linux kernel blocks it right away
+   (EACCES). Give each agent its own folder with --workspace.
 
 
 SECURITY REPORTING
