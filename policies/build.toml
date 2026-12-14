@@ -9,6 +9,8 @@
 name = "build"
 
 read_only_paths = [
+    "/overlayer/syshub",        # Zainium OS: the system (skipped elsewhere)
+    "/overlayer/zexlib/union",  # Zainium OS: zex software and glibc
     "/usr",
     "/lib",
     "/lib64",
