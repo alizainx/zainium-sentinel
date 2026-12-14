@@ -84,7 +84,8 @@ Current workspace:
 * zsentinel-cli: the `zsentinel` command (init-policy, guard, later watch /
   doctor / audit).
 
-sentinel-core and zsentinel-cli are empty for now. They get written by hand.
+sentinel-core has the policy format, the Landlock sandbox and the agent workspace;
+zsentinel-cli has init-policy and guard.
 
 ## Policy
 
@@ -93,10 +94,33 @@ TOML, read by sentinel-core:
 ```toml
 name = "zainium-ai-agent"
 read_only_paths  = ["/overlayer/syshub"]
-read_write_paths = ["/overlayer/agents/workspace", "/tmp"]
+read_write_paths = ["/overlayer/agents/workspace"]   # no /tmp — see "Agent write-jail" below
 ```
 
 Starter policies live in policies/.
+
+## Agent write-jail: workspace only, no /tmp
+
+Decision for the AI-agent policies: give the guarded agent exactly one writable
+root, its own workspace, and nothing else. Drop /tmp from read_write_paths, and
+drop /dev/shm with it. Both are shared, world-writable tmpfs: the classic place to
+stage a payload that outlives the run, collude with another process, or get hit by
+a symlink/TOCTOU race on a predictable path. In their place the guard points TMPDIR
+(and HOME, and the XDG dirs) inside the workspace, so well-behaved tools keep
+working while the shared surface is gone.
+
+The env redirect is convenience, not the control. Even if a tool hardcodes /tmp
+the write fails: /tmp was never granted, and Landlock denies what it did not grant.
+Security does not depend on the environment being honored.
+
+On Zainium the workspace is /overlayer/agents/<id>/workspace; on a standard distro
+it is a home folder (~/agent-workspace). The read-only base differs by system
+(/overlayer/syshub + /overlayer/zexlib/union, vs /usr, /lib, /lib64, /bin, /etc),
+the write-jail model is the same. Per-agent workspaces so one agent cannot touch
+another's.
+
+Full design — the guard's setup order, both policy files and the acceptance tests
+— is in zainium-sentinel-guide/phase-1/new_guide.md.
 
 ## What it does and does not cover
 
@@ -109,7 +133,7 @@ what the policy asks for, it should say so and refuse, not run unconfined.
 
 ## Rough order
 
-1. Landlock confinement + `guard` + `init-policy` (started).
+1. Landlock confinement + `guard` + `init-policy`, with the agent write-jail (done).
 2. eBPF probes (execve, open, connect) over a RingBuf, event types in
    sentinel-common.
 3. The watch-and-generate flow, plus a signed audit log.
@@ -128,5 +152,6 @@ GPL-only BPF helpers.
 
 ## Status
 
-Early. The crates exist; Landlock confinement and the CLI are the first pieces.
-Everything above this line is the plan, not done yet.
+Early. Step 1 works: `guard` confines a program with Landlock, on Zainium and
+on FHS distros, and agent policies get a private workspace with no shared /tmp.
+The eBPF side (step 2) is next. The rest is the plan, not done yet.
