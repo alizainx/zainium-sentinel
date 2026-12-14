@@ -11,7 +11,12 @@
 # tmpfs. guard gives the agent a private <workspace>/tmp and points HOME, TMPDIR
 # and the XDG folders inside the workspace. One workspace per agent: pass
 # --workspace /overlayer/agents/<id>/workspace. /overlayer/agents belongs to
-# root, so create the workspace once with elevate and chown it to the agent user.
+# root, so create the workspace once and give it to the agent user:
+#
+#   elevate mkdir -p /overlayer/agents/<id>/workspace
+#   elevate chown <user> /overlayer/agents/<id>/workspace
+#
+# Until then guard stops with a clear error instead of running unconfined.
 
 name = "zainium-ai-agent"
 

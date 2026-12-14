@@ -123,6 +123,17 @@ QUICK START
    workspace and read_write_paths, the Linux kernel blocks it right away
    (EACCES). Give each agent its own folder with --workspace.
 
+   On Zainium OS /overlayer/agents belongs to root, so create an agent's
+   workspace once and hand it to the agent's user:
+
+     elevate mkdir -p /overlayer/agents/<id>/workspace
+     elevate chown <user> /overlayer/agents/<id>/workspace
+     zsentinel guard --policy policies/ai-agent.toml \
+       --workspace /overlayer/agents/<id>/workspace -- ./my-agent-script.sh
+
+   Until then guard stops with a clear error. Elsewhere the default
+   workspace, ~/agent-workspace, needs no setup.
+
 
 SECURITY REPORTING
 ------------------

@@ -93,8 +93,9 @@ TOML, read by sentinel-core:
 
 ```toml
 name = "zainium-ai-agent"
-read_only_paths  = ["/overlayer/syshub"]
-read_write_paths = ["/overlayer/agents/workspace"]   # no /tmp — see "Agent write-jail" below
+workspace        = "/overlayer/agents/workspace"   # the only writable root
+read_only_paths  = ["/overlayer/syshub", "/overlayer/zexlib/union"]
+read_write_paths = ["/dev/null", "/dev/tty"]       # no /tmp — see "Agent write-jail" below
 ```
 
 Starter policies live in policies/.
