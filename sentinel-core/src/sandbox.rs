@@ -3,7 +3,8 @@
 
 //! Turn a Policy into a Landlock ruleset and lock the current process into it.
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use landlock::{
@@ -24,24 +25,57 @@ pub struct ResolvedPaths {
     pub read_write: Vec<PathBuf>,
     /// Paths in the policy that do not exist here. They get no rule.
     pub missing: Vec<PathBuf>,
+    /// Paths that only seem to exist because libsys_resolver (Zainium OS)
+    /// remaps them, such as /usr or /lib. They get no rule.
+    pub not_real: Vec<PathBuf>,
 }
 
 /// Turn every policy path into an absolute path with symlinks followed.
+///
+/// On Zainium OS, libsys_resolver is preloaded into this process too: a
+/// missing /usr/... is quietly answered from /overlayer/syshub/..., so
+/// `canonicalize` alone would accept it. Landlock works on real inodes and
+/// knows nothing of that remap, so an absolute path is trusted only if its
+/// first component really is in `/`. Listing `/` is not remapped.
 pub fn resolve_paths(policy: &Policy) -> ResolvedPaths {
+    let root = real_root_entries();
     let mut out = ResolvedPaths::default();
-    for p in &policy.read_only_paths {
-        match std::fs::canonicalize(p) {
-            Ok(abs) => out.read_only.push(abs),
-            Err(_) => out.missing.push(p.clone()),
-        }
-    }
-    for p in &policy.read_write_paths {
-        match std::fs::canonicalize(p) {
-            Ok(abs) => out.read_write.push(abs),
-            Err(_) => out.missing.push(p.clone()),
+    for (paths, rw) in [
+        (&policy.read_only_paths, false),
+        (&policy.read_write_paths, true),
+    ] {
+        for p in paths {
+            if !is_under_real_root(p, &root) {
+                out.not_real.push(p.clone());
+                continue;
+            }
+            match std::fs::canonicalize(p) {
+                Ok(abs) if rw => out.read_write.push(abs),
+                Ok(abs) => out.read_only.push(abs),
+                Err(_) => out.missing.push(p.clone()),
+            }
         }
     }
     out
+}
+
+/// The names that really are in `/`.
+fn real_root_entries() -> Vec<OsString> {
+    std::fs::read_dir("/")
+        .map(|dir| dir.filter_map(|e| e.ok().map(|e| e.file_name())).collect())
+        .unwrap_or_default()
+}
+
+/// True for relative paths and for absolute paths whose first component is
+/// one of `root`. `/` itself counts as real.
+fn is_under_real_root(path: &Path, root: &[OsString]) -> bool {
+    if !path.is_absolute() {
+        return true;
+    }
+    match path.components().nth(1) {
+        Some(Component::Normal(first)) => root.iter().any(|r| r == first),
+        _ => true,
+    }
 }
 
 /// How much of the ruleset the kernel actually enforces.
@@ -87,5 +121,21 @@ pub fn apply(paths: &ResolvedPaths) -> Result<Enforcement> {
             "this kernel does not enforce Landlock (too old, or `landlock` missing \
              from the active LSM list), so the program was NOT started"
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_real_top_level_names_are_trusted() {
+        let root: Vec<OsString> = ["overlayer", "tmp", "proc"].map(OsString::from).to_vec();
+        assert!(is_under_real_root(Path::new("/overlayer/syshub"), &root));
+        assert!(is_under_real_root(Path::new("/tmp"), &root));
+        assert!(is_under_real_root(Path::new("./"), &root));
+        assert!(is_under_real_root(Path::new("/"), &root));
+        assert!(!is_under_real_root(Path::new("/usr"), &root));
+        assert!(!is_under_real_root(Path::new("/lib64/ld.so"), &root));
     }
 }

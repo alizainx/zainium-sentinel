@@ -114,6 +114,13 @@ fn guard(policy_path: PathBuf, workspace: Option<PathBuf>, command: Vec<OsString
     if let Some(ws) = &workspace {
         paths.read_write.push(ws.root.clone());
     }
+    for p in &paths.not_real {
+        eprintln!(
+            "zsentinel: note: {} is not a real path here (on Zainium OS it only \
+             exists through libsys_resolver), skipped; use the /overlayer path",
+            p.display()
+        );
+    }
     for p in &paths.missing {
         eprintln!(
             "zsentinel: note: {} does not exist here, skipped",
