@@ -10,7 +10,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use sentinel_core::{Coverage, Policy, Workspace};
+use sentinel_core::{Coverage, MIN_ABI, Policy, Workspace};
 
 /// Run a program inside a Landlock sandbox and watch it with eBPF.
 #[derive(Parser)]
@@ -46,6 +46,9 @@ enum Cmd {
         /// Use this workspace instead of the one in the policy (one per agent).
         #[arg(long)]
         workspace: Option<PathBuf>,
+        /// Run an agent even when this kernel leaves known escapes open.
+        #[arg(long)]
+        allow_weaker: bool,
         /// The program and its arguments, after `--`.
         #[arg(last = true, required = true)]
         command: Vec<OsString>,
@@ -64,8 +67,9 @@ fn main() -> Result<()> {
         Cmd::Guard {
             policy,
             workspace,
+            allow_weaker,
             command,
-        } => guard(policy, workspace, command),
+        } => guard(policy, workspace, allow_weaker, command),
     }
 }
 
@@ -100,7 +104,12 @@ fn init_policy(
     Ok(())
 }
 
-fn guard(policy_path: PathBuf, workspace: Option<PathBuf>, command: Vec<OsString>) -> Result<()> {
+fn guard(
+    policy_path: PathBuf,
+    workspace: Option<PathBuf>,
+    allow_weaker: bool,
+    command: Vec<OsString>,
+) -> Result<()> {
     let policy = Policy::load(&policy_path)?;
 
     // 1. The workspace, if any: create it private (0700) before anything else.
@@ -109,7 +118,31 @@ fn guard(policy_path: PathBuf, workspace: Option<PathBuf>, command: Vec<OsString
         None => None,
     };
 
-    // 2. Resolve the policy's paths; the workspace is the writable root.
+    // 2. What this kernel can enforce. An agent is not started if something
+    //    it needs is missing, unless the user accepts that with --allow-weaker.
+    let cov = Coverage::detect();
+    let gaps = if cov.abi >= MIN_ABI {
+        cov.gaps(&policy.network)
+    } else {
+        Vec::new()
+    };
+    if !gaps.is_empty() {
+        let list = gaps.join("\n  - ");
+        if workspace.is_some() && !allow_weaker {
+            bail!(
+                "this kernel (Landlock ABI {}) leaves these open for an agent:\n  - {list}\n\
+                 The agent was NOT started. Upgrade the kernel, or pass --allow-weaker \
+                 to run it anyway.",
+                cov.abi
+            );
+        }
+        eprintln!(
+            "zsentinel: warning: Landlock ABI {} leaves these open:\n  - {list}",
+            cov.abi
+        );
+    }
+
+    // 3. Resolve the policy's paths; the workspace is the writable root.
     let mut paths = sentinel_core::resolve_paths(&policy);
     if let Some(ws) = &workspace {
         paths.read_write.push(ws.root.clone());
@@ -128,25 +161,51 @@ fn guard(policy_path: PathBuf, workspace: Option<PathBuf>, command: Vec<OsString
         );
     }
 
-    // 3 + 4. Build the ruleset and lock this process in. No way back.
-    let cov = Coverage::detect();
+    // 4. Landlock, then seccomp for what Landlock does not cover. No way back.
     sentinel_core::apply(&paths, &policy.network, cov)?;
+    sentinel_core::seccomp::install(!policy.network.udp_connect.is_empty())?;
     eprintln!(
         "zsentinel: policy \"{}\" enforced (Landlock ABI {})",
         policy.name, cov.abi
     );
 
-    // 5. Point HOME, TMPDIR and the XDG folders inside the workspace. This is
-    //    for usability only: Landlock already denies /tmp whatever tools do.
+    // 5. A clean environment: the allowlist, then (for an agent) HOME, TMPDIR
+    //    and the XDG folders inside the workspace.
     let mut cmd = Command::new(&command[0]);
-    cmd.args(&command[1..]);
+    cmd.args(&command[1..])
+        .env_clear()
+        .envs(sentinel_core::env::allowed_env(&policy.env_allow));
     if let Some(ws) = &workspace {
         eprintln!("zsentinel: workspace {}", ws.root.display());
         cmd.envs(ws.env()).current_dir(&ws.root);
     }
 
-    // 6. exec() replaces this process with the program, which keeps the
+    // 6. File descriptors opened before Landlock are not covered by it, so
+    //    none but stdin, stdout and stderr survive the exec.
+    close_inherited_fds()?;
+
+    // 7. exec() replaces this process with the program, which keeps the
     //    sandbox. It only returns if it failed.
     let err = cmd.exec();
     Err(err).with_context(|| format!("could not start {:?}", command[0]))
+}
+
+/// Mark every descriptor above stderr close-on-exec (Linux 5.11+).
+fn close_inherited_fds() -> Result<()> {
+    // SAFETY: close_range only changes descriptor flags; it touches no memory.
+    let r = unsafe {
+        libc::syscall(
+            libc::SYS_close_range,
+            3 as libc::c_uint,
+            libc::c_uint::MAX,
+            libc::CLOSE_RANGE_CLOEXEC,
+        )
+    };
+    if r != 0 {
+        bail!(
+            "could not close inherited file descriptors: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+    Ok(())
 }

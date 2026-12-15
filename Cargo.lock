@@ -917,6 +917,7 @@ dependencies = [
  "aya",
  "aya-log",
  "clap",
+ "libc",
  "sentinel-common",
  "sentinel-core",
  "tokio",
