@@ -6,10 +6,12 @@
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
+
+mod verify;
 use sentinel_core::{Coverage, MIN_ABI, Policy, Workspace};
 
 /// Run a program inside a Landlock sandbox and watch it with eBPF.
@@ -53,23 +55,34 @@ enum Cmd {
         #[arg(last = true, required = true)]
         command: Vec<OsString>,
     },
+    /// Try known escapes from inside an agent sandbox and report which this
+    /// kernel blocks.
+    Verify {
+        /// Also run the probes when the kernel leaves known escapes open.
+        #[arg(long)]
+        allow_weaker: bool,
+    },
+    #[command(name = "__probe", hide = true)]
+    Probe { name: String, arg: String },
 }
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     match cli.command {
+        Cmd::Verify { allow_weaker } => verify::verify(allow_weaker),
+        Cmd::Probe { name, arg } => Ok(verify::probe(&name, &arg)),
         Cmd::InitPolicy {
             output,
             force,
             agent,
             workspace,
-        } => init_policy(output, force, agent, workspace),
+        } => init_policy(output, force, agent, workspace).map(|()| ExitCode::SUCCESS),
         Cmd::Guard {
             policy,
             workspace,
             allow_weaker,
             command,
-        } => guard(policy, workspace, allow_weaker, command),
+        } => guard(policy, workspace, allow_weaker, command).map(|()| ExitCode::SUCCESS),
     }
 }
 
