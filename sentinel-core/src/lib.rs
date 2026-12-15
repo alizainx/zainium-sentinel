@@ -10,5 +10,5 @@ pub mod seccomp;
 pub mod workspace;
 
 pub use policy::{Policy, agent_policy, is_zainium, starter_policy};
-pub use sandbox::{Enforcement, ResolvedPaths, apply, resolve_paths};
+pub use sandbox::{Coverage, MIN_ABI, ResolvedPaths, apply, kernel_abi, resolve_paths};
 pub use workspace::{Workspace, default_workspace};

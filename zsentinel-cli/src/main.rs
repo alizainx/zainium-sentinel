@@ -10,7 +10,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use sentinel_core::{Enforcement, Policy, Workspace};
+use sentinel_core::{Coverage, Policy, Workspace};
 
 /// Run a program inside a Landlock sandbox and watch it with eBPF.
 #[derive(Parser)]
@@ -129,13 +129,12 @@ fn guard(policy_path: PathBuf, workspace: Option<PathBuf>, command: Vec<OsString
     }
 
     // 3 + 4. Build the ruleset and lock this process in. No way back.
-    match sentinel_core::apply(&paths)? {
-        Enforcement::Full => eprintln!("zsentinel: policy \"{}\" enforced", policy.name),
-        Enforcement::Partial => eprintln!(
-            "zsentinel: warning: policy \"{}\" only partly enforced (old Landlock)",
-            policy.name
-        ),
-    }
+    let cov = Coverage::detect();
+    sentinel_core::apply(&paths, &policy.network, cov)?;
+    eprintln!(
+        "zsentinel: policy \"{}\" enforced (Landlock ABI {})",
+        policy.name, cov.abi
+    );
 
     // 5. Point HOME, TMPDIR and the XDG folders inside the workspace. This is
     //    for usability only: Landlock already denies /tmp whatever tools do.
