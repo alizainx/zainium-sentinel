@@ -6,6 +6,7 @@
 pub mod env;
 pub mod policy;
 pub mod sandbox;
+pub mod seccomp;
 pub mod workspace;
 
 pub use policy::{Policy, agent_policy, is_zainium, starter_policy};
