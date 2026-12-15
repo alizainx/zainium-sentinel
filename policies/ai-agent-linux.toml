@@ -30,3 +30,9 @@ read_write_paths = [
     "/dev/null",
     "/dev/tty",
 ]
+
+# Ports only, not hosts: 443 lets the agent reach any HTTPS server, and DNS
+# (UDP 53) can carry data out. Remove what your agent does not need.
+[network]
+tcp_connect = [443]
+udp_connect = [53]

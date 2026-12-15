@@ -25,3 +25,9 @@ read_write_paths = [
     "/tmp",
     "/dev/null",
 ]
+
+# Fetching dependencies needs HTTPS and DNS. For an offline build
+# (cargo build --offline, vendored sources) delete this table.
+[network]
+tcp_connect = [443]
+udp_connect = [53]
