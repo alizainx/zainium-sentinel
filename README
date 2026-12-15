@@ -19,10 +19,14 @@ mess up.
 
 zsentinel puts Linux kernel security into a simple command-line tool:
 
-  * Safe File Access (Landlock):
-    Uses Linux Landlock (ABI V4+) to control which folders a program can
-    read or write before it starts. Even if the program is hacked, it
-    cannot touch files outside its allowed folders.
+  * Safe File and Network Access (Landlock + seccomp):
+    Uses Linux Landlock to decide, before the program starts, which folders
+    it can read or write, which TCP and UDP ports it can use, and whether it
+    can reach unix sockets or signal processes outside the sandbox. A small
+    seccomp filter covers what Landlock does not (MPTCP, raw and ICMP
+    sockets, io_uring, TIOCSTI). The program gets a clean environment, so
+    tokens and keys in your shell do not leak into it. How much of this the
+    kernel can enforce depends on its version; see REQUIREMENTS.
 
   * Pure Rust Monitoring (eBPF / aya):
     Watches program starts (execve), file opens, and network connections
@@ -53,8 +57,20 @@ PROJECT LAYOUT
 REQUIREMENTS
 ------------
 
-  * Linux Kernel: 5.13+ for Landlock (6.7+ recommended for full ABI V4 and
-    network rules), with CONFIG_BPF_SYSCALL=y and CONFIG_DEBUG_INFO_BTF=y.
+  * Linux Kernel: 6.7 or newer. guard refuses to run on anything older.
+    What each version adds:
+
+      6.7   files, TCP ports (Landlock ABI 4)
+      6.12  signals and abstract unix sockets stay inside the sandbox
+      7.1   connecting to unix sockets outside the sandbox is blocked
+            (the D-Bus session bus, through which `systemd-run --user`
+            would run commands outside)
+      7.2   UDP limited to the ports in the policy
+
+    An agent (a policy with a workspace) needs 7.1: on older kernels guard
+    lists what stays open and does not start it unless you pass
+    --allow-weaker. The eBPF monitor also needs CONFIG_BPF_SYSCALL=y and
+    CONFIG_DEBUG_INFO_BTF=y.
   * Privileges: the Landlock file sandbox needs none. Loading the eBPF
     monitor needs root or CAP_BPF, since most distros disable unprivileged
     BPF.
@@ -62,9 +78,11 @@ REQUIREMENTS
     "bpf" in the active LSM list. Fedora usually has it; on Ubuntu add
     lsm=...,bpf to the kernel command line and reboot. Without it zsentinel
     still watches, it just cannot block from the LSM.
-  * zsentinel checks all of this at runtime (zsentinel doctor) and uses what
-    the kernel offers. If a control cannot be enforced it says so instead of
-    running unconfined. Zainium's own kernel already has everything on.
+  * guard asks the kernel which Landlock ABI it has and builds the sandbox
+    for exactly that. If a part cannot be enforced it stops instead of
+    running with less. `zsentinel verify` tries a list of known escapes on
+    your machine and shows which ones are blocked. Zainium's own kernel
+    already has everything on.
   * Rust: Stable Rust for the CLI; Rust nightly + bpf-linker if you want
     to build sentinel-ebpf from source.
 
@@ -133,6 +151,25 @@ QUICK START
 
    Until then guard stops with a clear error. Elsewhere the default
    workspace, ~/agent-workspace, needs no setup.
+
+3. Network:
+
+   Every port is closed unless the policy opens it:
+
+     [network]
+     tcp_connect = [443]    # HTTPS
+     udp_connect = [53]     # DNS
+
+   These are ports, not hosts. 443 reaches any HTTPS server.
+
+4. Check Your Machine:
+
+   zsentinel verify
+
+   It runs each known escape (leaking an API key, writing outside the
+   workspace, reaching the D-Bus session bus, signalling an outside process,
+   TCP and UDP to closed ports, MPTCP, io_uring, TIOCSTI) inside an agent
+   sandbox and prints which ones were blocked.
 
 
 SECURITY REPORTING
