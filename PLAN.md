@@ -60,7 +60,7 @@ tie into fs-verity, elevate and the /overlayer/agents layer.
 
 ## Where it runs
 
-Any recent Linux. It does not assume the kernel has everything, it checks (that
+Linux 6.7 or newer (5.x is end of life). It does not assume the kernel has everything, it checks (that
 is `doctor`) and uses what is there.
 
 * Landlock on and active: the file sandbox works. If it is missing, `guard`
@@ -135,6 +135,11 @@ what the policy asks for, it should say so and refuse, not run unconfined.
 ## Rough order
 
 1. Landlock confinement + `guard` + `init-policy`, with the agent write-jail (done).
+   1.5. Hardening (done): build for the kernel's exact Landlock ABI, network
+   ports, signal and abstract-socket scopes, unix-socket connect (7.1+), a
+   seccomp filter for what Landlock misses, a clean environment, no inherited
+   fds, and `zsentinel verify`. Agents refuse to start on kernels that leave
+   known escapes open, unless `--allow-weaker`.
 2. eBPF probes (execve, open, connect) over a RingBuf, event types in
    sentinel-common.
 3. The watch-and-generate flow, plus a signed audit log.
@@ -155,4 +160,6 @@ GPL-only BPF helpers.
 
 Early. Step 1 works: `guard` confines a program with Landlock, on Zainium and
 on FHS distros, and agent policies get a private workspace with no shared /tmp.
-The eBPF side (step 2) is next. The rest is the plan, not done yet.
+Step 1.5 closed the escapes found on kernel 7.3 (env leak, D-Bus and
+`systemd-run --user`, signals, TCP/UDP); `zsentinel verify` re-checks them on
+any machine. The eBPF side (step 2) is next. The rest is the plan, not done yet.
