@@ -27,6 +27,38 @@ pub struct Policy {
     /// guarded program's HOME and TMPDIR point inside it. `~/` is allowed.
     #[serde(default)]
     pub workspace: Option<PathBuf>,
+
+    /// Ports the program may use. Everything else is denied.
+    #[serde(default)]
+    pub network: Network,
+
+    /// Extra environment variables passed through to the program, on top of
+    /// the built-in allowlist (PATH, TERM, LANG, ...). Everything else is dropped.
+    #[serde(default)]
+    pub env_allow: Vec<String>,
+}
+
+/// The `[network]` table. An empty table, or none, means no network at all.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Network {
+    /// TCP ports the program may connect to.
+    #[serde(default)]
+    pub tcp_connect: Vec<u16>,
+    /// TCP ports the program may listen on.
+    #[serde(default)]
+    pub tcp_bind: Vec<u16>,
+    /// UDP ports the program may send to (53 for DNS). Needs Linux 7.2 to be
+    /// limited to these ports; without any, UDP sockets are refused outright.
+    #[serde(default)]
+    pub udp_connect: Vec<u16>,
+}
+
+impl Policy {
+    /// Agent mode: the policy names a workspace.
+    pub fn is_agent(&self) -> bool {
+        self.workspace.is_some()
+    }
 }
 
 impl Policy {
@@ -107,6 +139,12 @@ read_write_paths = [
     "/dev/null",
     "/dev/tty",
 ]
+
+# Ports only, not hosts: 443 lets the agent reach any HTTPS server, and DNS
+# (UDP 53) can carry data out. Remove what your agent does not need.
+[network]
+tcp_connect = [443]
+udp_connect = [53]
 "#
     )
 }
@@ -198,6 +236,19 @@ mod tests {
         let p = Policy::from_toml_str(&agent_policy(Path::new("/w/a \"b\""))).unwrap();
         assert_eq!(p.workspace, Some(PathBuf::from("/w/a \"b\"")));
         assert!(!p.read_write_paths.contains(&PathBuf::from("/tmp")));
+    }
+
+    #[test]
+    fn network_table_parses_and_defaults_to_nothing() {
+        let p = Policy::from_toml_str(
+            "name = \"x\"\nread_only_paths = [\"/usr\"]\n[network]\ntcp_connect = [443]\n",
+        )
+        .unwrap();
+        assert_eq!(p.network.tcp_connect, vec![443]);
+        assert!(p.network.udp_connect.is_empty());
+
+        let bare = Policy::from_toml_str(STARTER_POLICY_LINUX).unwrap();
+        assert!(bare.network.tcp_connect.is_empty() && bare.network.tcp_bind.is_empty());
     }
 
     #[test]
