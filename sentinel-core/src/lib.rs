@@ -3,6 +3,7 @@
 
 //! sentinel-core: the policy format and the Landlock sandbox.
 
+pub mod env;
 pub mod policy;
 pub mod sandbox;
 pub mod workspace;
