@@ -8,12 +8,14 @@ license.workspace = true
 name = "zsentinel"
 path = "src/main.rs"
 
+[features]
+# `zsentinel watch`: embeds the eBPF probe, so build it first (`just ebpf`).
+watch = ["dep:aya", "dep:sentinel-common"]
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
 libc.workspace = true
-tokio.workspace = true
-aya.workspace = true
-aya-log.workspace = true
+aya = { workspace = true, optional = true }
 sentinel-core = { path = "../sentinel-core" }
-sentinel-common = { path = "../sentinel-common", features = ["user"] }
+sentinel-common = { path = "../sentinel-common", optional = true }

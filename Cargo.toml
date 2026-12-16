@@ -6,6 +6,9 @@ members = [
     "sentinel-ebpf",
     "zsentinel-cli",
 ]
+# sentinel-ebpf only builds for the BPF target (just ebpf), so a plain
+# `cargo build` leaves it out.
+default-members = ["sentinel-common", "sentinel-core", "zsentinel-cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -21,6 +24,4 @@ landlock = "0.4.8"
 libc = "0.2"
 serde = { version = "1.0", features = ["derive"] }
 toml = "0.8"
-tokio = { version = "1.40", features = ["full"] }
-aya = { version = "0.13", features = ["async_tokio"] }
-aya-log = "0.2"
+aya = "0.16"
