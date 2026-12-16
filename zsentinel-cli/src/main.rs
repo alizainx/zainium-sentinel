@@ -12,6 +12,8 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 
 mod verify;
+#[cfg(feature = "watch")]
+mod watch;
 use sentinel_core::{Coverage, MIN_ABI, Policy, Workspace};
 
 /// Run a program inside a Landlock sandbox and watch it with eBPF.
@@ -62,6 +64,26 @@ enum Cmd {
         #[arg(long)]
         allow_weaker: bool,
     },
+    /// Run a program under guard and print every file it opens, program it
+    /// runs and socket it uses (needs root: run with elevate).
+    #[cfg(feature = "watch")]
+    Watch {
+        /// The policy file.
+        #[arg(short, long)]
+        policy: PathBuf,
+        /// Use this workspace instead of the one in the policy.
+        #[arg(long)]
+        workspace: Option<PathBuf>,
+        /// Run an agent even when this kernel leaves known escapes open.
+        #[arg(long)]
+        allow_weaker: bool,
+        /// Write the events to this file instead of stderr.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        /// The program and its arguments, after `--`.
+        #[arg(last = true, required = true)]
+        command: Vec<OsString>,
+    },
     #[command(name = "__probe", hide = true)]
     Probe { name: String, arg: String },
 }
@@ -70,6 +92,20 @@ fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     match cli.command {
         Cmd::Verify { allow_weaker } => verify::verify(allow_weaker),
+        #[cfg(feature = "watch")]
+        Cmd::Watch {
+            policy,
+            workspace,
+            allow_weaker,
+            output,
+            command,
+        } => watch::watch(watch::Args {
+            policy,
+            workspace,
+            allow_weaker,
+            output,
+            command,
+        }),
         Cmd::Probe { name, arg } => Ok(verify::probe(&name, &arg)),
         Cmd::InitPolicy {
             output,
