@@ -23,12 +23,14 @@ jobs:
       - name: Test
         run: cargo test
       - name: Build
-        run: cargo build
+        run: cargo build --release
+      - name: Runtime tests without watch (verify, guard)
+        run: sh ci/runtime-test.sh target/release/zsentinel
 
-  # The eBPF probe and `zsentinel watch`. Stable rustc with RUSTC_BOOTSTRAP=1
-  # builds `core` for the BPF target from rust-src. bpf-linker comes prebuilt:
-  # building it from source needs a matching LLVM dev install, which the
-  # runner does not have (that is what failed here before).
+  # The eBPF probe and `zsentinel watch`, then the same runtime tests with
+  # watch run for real through sudo. Stable rustc with RUSTC_BOOTSTRAP=1
+  # builds `core` for the BPF target; bpf-linker comes prebuilt, since a
+  # source build needs a matching LLVM dev install the runner lacks.
   watch:
     runs-on: ubuntu-latest
     steps:
@@ -52,3 +54,55 @@ jobs:
         run: cargo test --features zsentinel-cli/watch
       - name: Build with watch
         run: cargo build --release --features zsentinel-cli/watch
+      - name: Runtime tests (verify, guard, watch through sudo)
+        run: sh ci/runtime-test.sh target/release/zsentinel
+
+  # The README's build steps for each distro, run exactly as written (taken
+  # from the README by ci/readme-steps.sh), in that distro's container. Only
+  # the container setup (sudo, package index) is added; if a README command
+  # is wrong or missing, this fails.
+  readme:
+    name: README build (${{ matrix.distro }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian:trixie
+            heading: "Debian 13 / Ubuntu 24.04 and newer:"
+            prep: apt-get update && apt-get install -y sudo
+          - distro: ubuntu:24.04
+            heading: "Debian 13 / Ubuntu 24.04 and newer:"
+            prep: apt-get update && apt-get install -y sudo
+          - distro: fedora:latest
+            heading: "Fedora:"
+            prep: dnf install -y sudo
+          - distro: archlinux:latest
+            heading: "Arch Linux:"
+            prep: pacman -Syu --noconfirm sudo
+    container: ${{ matrix.distro }}
+    steps:
+      - name: Container setup (not part of the README)
+        run: ${{ matrix.prep }}
+      - uses: actions/checkout@v4
+      - name: README steps
+        shell: sh
+        run: |
+          set -eu
+          {
+            sh ci/readme-steps.sh "${{ matrix.heading }}"
+            sh ci/readme-steps.sh "Then, on any of them"
+          } > steps.sh
+          echo "--- running, from the README:"
+          cat steps.sh
+          # Answer yes to package-manager prompts, as a person would.
+          yes | sh -eux steps.sh
+          # What a reader would try next, in the same shell setup.
+          cat > after.sh <<'EOF'
+          [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+          ./target/release/zsentinel --help
+          ./target/release/zsentinel watch --help
+          ./target/release/zsentinel init-policy --agent -o /tmp/p.toml
+          cargo test --features zsentinel-cli/watch
+          EOF
+          sh -eux after.sh
