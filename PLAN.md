@@ -141,7 +141,8 @@ what the policy asks for, it should say so and refuse, not run unconfined.
    fds, and `zsentinel verify`. Agents refuse to start on kernels that leave
    known escapes open, unless `--allow-weaker`.
 2. eBPF probes (execve, open, connect) over a RingBuf, event types in
-   sentinel-common.
+   sentinel-common (done: `zsentinel watch`, fentry on the security_* hooks,
+   filtered by a per-run cgroup).
 3. The watch-and-generate flow, plus a signed audit log.
 4. `doctor` (what can this kernel enforce) and `audit` (read a log back).
 5. The ratatui TUI with the [G]enerate button.
@@ -162,4 +163,6 @@ Early. Step 1 works: `guard` confines a program with Landlock, on Zainium and
 on FHS distros, and agent policies get a private workspace with no shared /tmp.
 Step 1.5 closed the escapes found on kernel 7.3 (env leak, D-Bus and
 `systemd-run --user`, signals, TCP/UDP); `zsentinel verify` re-checks them on
-any machine. The eBPF side (step 2) is next. The rest is the plan, not done yet.
+any machine. Step 2 works: `zsentinel watch` prints every file, exec and
+socket of a guarded program from the kernel. Generating a policy from that
+(step 3) is next. The rest is the plan, not done yet.
