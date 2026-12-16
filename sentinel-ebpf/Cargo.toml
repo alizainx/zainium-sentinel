@@ -5,8 +5,7 @@ edition = "2024"
 license = "GPL-2.0-only OR MIT"
 
 [dependencies]
-aya-ebpf = "0.1"
-aya-log-ebpf = "0.1"
+aya-ebpf = "0.3"
 sentinel-common = { path = "../sentinel-common" }
 
 [[bin]]
