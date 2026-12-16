@@ -58,7 +58,9 @@ grep -q "read_only_pathz" "$tmp/err" || fail "error does not name the bad key: $
 if "$Z" guard -p policies/read-only.toml -- /nonexistent/prog 2>/dev/null; then fail "missing program succeeded"; fi
 
 # --- watch, as root through sudo
-if sudo -n true 2>/dev/null; then
+if ! "$Z" watch --help >/dev/null 2>&1; then
+    echo "built without the watch feature: watch not tested"
+elif sudo -n true 2>/dev/null; then
     ws="$tmp/ws"
     sudo -n "$Z" watch -p policies/ai-agent-linux.toml --allow-weaker \
         --workspace "$ws" -o "$tmp/events" \
@@ -69,7 +71,8 @@ if sudo -n true 2>/dev/null; then
     grep -qE " exec +/.*/cat$" "$tmp/events" || fail "no exec of cat"
     grep -qE " (write|rw) +$ws/note.txt$" "$tmp/events" || fail "no write of note.txt"
     grep -q " connect tcp 1.1.1.1:443$" "$tmp/events" || fail "no connect to 1.1.1.1:443"
-    if grep -qE " (read|write|rw|exec) +[^/]" "$tmp/events"; then fail "relative path in events"; fi
+    bad=$(grep -E " (read|write|rw|exec) +[^/]" "$tmp/events" | head -5 | tr '\n' '|')
+    [ -z "$bad" ] || fail "relative path in events: $bad"
     [ "$(stat -c %U "$ws/note.txt")" = "$(id -un)" ] || fail "program did not run as the user"
     ls /sys/fs/cgroup | grep -q '^zsentinel-' && fail "a zsentinel cgroup was left behind"
     echo "watch: $(wc -l <"$tmp/events") events"
