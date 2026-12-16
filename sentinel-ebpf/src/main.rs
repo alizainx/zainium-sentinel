@@ -35,7 +35,7 @@ use sentinel_common::{Event, KIND_BIND, KIND_CONNECT, KIND_OPEN, PATH_LEN};
 #[unsafe(no_mangle)]
 static LICENSE: [u8; 13] = *b"Dual MIT/GPL\0";
 
-// Set by zsentinel before loading (EbpfLoader::set_global). They live in
+// Set by zsentinel before loading (EbpfLoader::override_global). They live in
 // .rodata, which is frozen, so the verifier treats them as constants.
 #[unsafe(no_mangle)]
 static CGROUP_ID: u64 = 0;

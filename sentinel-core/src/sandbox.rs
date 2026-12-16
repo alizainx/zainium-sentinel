@@ -102,7 +102,7 @@ pub struct ResolvedPaths {
 /// Turn every policy path into an absolute path with symlinks followed.
 ///
 /// On Zainium OS, libsys_resolver is preloaded into this process too: a
-/// missing /usr/... is quietly answered from /overlayer/syshub/..., so
+/// missing /usr/... is answered from /overlayer/syshub/..., so
 /// `canonicalize` alone would accept it. Landlock works on real inodes and
 /// knows nothing of that remap, so an absolute path is trusted only if its
 /// first component really is in `/`. Listing `/` is not remapped.
@@ -151,8 +151,8 @@ fn is_under_real_root(path: &Path, root: &[OsString]) -> bool {
 /// paths and ports. This cannot be undone.
 ///
 /// The ruleset is built for exactly the ABI the kernel reports, as a hard
-/// requirement: if any part cannot be enforced this fails instead of quietly
-/// running with less.
+/// requirement: if any part cannot be enforced this fails rather than run
+/// with less.
 pub fn apply(paths: &ResolvedPaths, net: &Network, cov: Coverage) -> Result<()> {
     if cov.abi < MIN_ABI {
         bail!(

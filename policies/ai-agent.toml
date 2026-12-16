@@ -1,9 +1,8 @@
-# zsentinel policy — AI coding agent on Zainium OS
+# zsentinel policy: AI coding agent on Zainium OS
 #
-# Confines an autonomous coding agent (for example a shell tool driven by an AI
-# assistant). It may read the sealed base and toolchain and write only its own
-# workspace, so a hijacked or mistaken agent cannot change the system, other
-# agents' work, or leave anything in shared scratch space.
+# For a coding agent, or the shell an AI assistant drives. It may read the
+# sealed base and the toolchain and write only its own workspace, so an agent
+# that goes wrong can't touch the system or another agent's files.
 #
 #   zsentinel guard --policy policies/ai-agent.toml -- <your agent command>
 #

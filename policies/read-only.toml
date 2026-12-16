@@ -1,4 +1,4 @@
-# zsentinel policy — read-only
+# zsentinel policy: read-only
 #
 # Strictest useful profile: the program may read the system and the current
 # directory, and write nothing but scratch. No network: there is no [network]

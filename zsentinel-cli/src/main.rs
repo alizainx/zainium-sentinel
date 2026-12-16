@@ -161,14 +161,14 @@ fn guard(
 ) -> Result<()> {
     let policy = Policy::load(&policy_path)?;
 
-    // 1. The workspace, if any: create it private (0700) before anything else.
+    // The workspace, if any: create it private (0700) before anything else.
     let workspace = match workspace.or_else(|| policy.workspace.clone()) {
         Some(path) => Some(Workspace::prepare(&path)?),
         None => None,
     };
 
-    // 2. What this kernel can enforce. An agent is not started if something
-    //    it needs is missing, unless the user accepts that with --allow-weaker.
+    // What this kernel can enforce. An agent is not started if something
+    // it needs is missing, unless the user accepts that with --allow-weaker.
     let cov = Coverage::detect();
     let gaps = if cov.abi >= MIN_ABI {
         cov.gaps(&policy.network)
@@ -191,7 +191,7 @@ fn guard(
         );
     }
 
-    // 3. Resolve the policy's paths; the workspace is the writable root.
+    // Resolve the policy's paths; the workspace is the writable root.
     let mut paths = sentinel_core::resolve_paths(&policy);
     if let Some(ws) = &workspace {
         paths.read_write.push(ws.root.clone());
@@ -210,7 +210,7 @@ fn guard(
         );
     }
 
-    // 4. Landlock, then seccomp for what Landlock does not cover. No way back.
+    // Landlock, then seccomp for what Landlock does not cover. No way back.
     sentinel_core::apply(&paths, &policy.network, cov)?;
     sentinel_core::seccomp::install(!policy.network.udp_connect.is_empty())?;
     eprintln!(
@@ -218,8 +218,8 @@ fn guard(
         policy.name, cov.abi
     );
 
-    // 5. A clean environment: the allowlist, then (for an agent) HOME, TMPDIR
-    //    and the XDG folders inside the workspace.
+    // A clean environment: the allowlist, then (for an agent) HOME, TMPDIR
+    // and the XDG folders inside the workspace.
     let mut cmd = Command::new(&command[0]);
     cmd.args(&command[1..])
         .env_clear()
@@ -229,12 +229,12 @@ fn guard(
         cmd.envs(ws.env()).current_dir(&ws.root);
     }
 
-    // 6. File descriptors opened before Landlock are not covered by it, so
-    //    none but stdin, stdout and stderr survive the exec.
+    // File descriptors opened before Landlock are not covered by it, so
+    // none but stdin, stdout and stderr survive the exec.
     close_inherited_fds()?;
 
-    // 7. exec() replaces this process with the program, which keeps the
-    //    sandbox. It only returns if it failed.
+    // exec() replaces this process with the program, which keeps the
+    // sandbox. It only returns if it failed.
     let err = cmd.exec();
     Err(err).with_context(|| format!("could not start {:?}", command[0]))
 }

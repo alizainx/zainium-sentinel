@@ -87,7 +87,7 @@ pub fn watch(args: Args) -> Result<ExitCode> {
 }
 
 fn run(args: &Args, user: &User, cgroup: &Cgroup, out: &mut dyn Write) -> Result<ExitCode> {
-    // 1. Offsets of the struct fields the probe reads, on this kernel.
+    // Offsets of the struct fields the probe reads, on this kernel.
     let offsets = sentinel_core::btf::Btf::from_sys_fs()?;
     let f_path = offsets.member_offset("file", "f_path")?;
     let f_mode = offsets.member_offset("file", "f_mode")?;
@@ -99,7 +99,7 @@ fn run(args: &Args, user: &User, cgroup: &Cgroup, out: &mut dyn Write) -> Result
     let nsproxy_mnt_ns = offsets.member_offset("nsproxy", "mnt_ns")?;
     let sock_type = offsets.member_offset("socket", "type")?;
 
-    // 2. Load and attach before the program starts, so nothing is missed.
+    // Load and attach before the program starts, so nothing is missed.
     let btf = Btf::from_sys_fs().context("cannot read the kernel's BTF")?;
     let mut ebpf = EbpfLoader::new()
         .override_global("CGROUP_ID", &cgroup.id, true)
@@ -126,7 +126,7 @@ fn run(args: &Args, user: &User, cgroup: &Cgroup, out: &mut dyn Write) -> Result
     }
     let mut ring = RingBuf::try_from(ebpf.take_map("EVENTS").context("no EVENTS map")?)?;
 
-    // 3. The program, through guard, in the cgroup, as the user.
+    // The program, through guard, in the cgroup, as the user.
     let mut child = guard_command(args, user, cgroup)?
         .spawn()
         .context("cannot start zsentinel guard")?;
@@ -137,7 +137,7 @@ fn run(args: &Args, user: &User, cgroup: &Cgroup, out: &mut dyn Write) -> Result
         libc::signal(libc::SIGQUIT, libc::SIG_IGN);
     }
 
-    // 4. Print events until the program is gone.
+    // Print events until the program is gone.
     let status = loop {
         let mut pfd = libc::pollfd {
             fd: ring.as_raw_fd(),

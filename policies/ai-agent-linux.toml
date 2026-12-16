@@ -1,4 +1,4 @@
-# zsentinel policy — AI coding agent on a standard Linux distribution
+# zsentinel policy: AI coding agent on a standard Linux distribution
 #
 # For Arch, Fedora, Ubuntu, Debian and the like: the agent may read the system
 # and toolchain, and write only its own workspace.
