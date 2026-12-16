@@ -1,47 +1,50 @@
 ZAINIUM SENTINEL (zsentinel)
 ============================
 
-A lightweight security tool that sandboxes apps, tracks system calls, and
-protects files on Zainium OS and regular Linux distributions.
+zsentinel runs a program with only the folders and ports you give it. It
+is meant for AI coding agents, build scripts and other code you would
+rather not trust with your home directory. There is no container: the
+kernel enforces the rules (Landlock and seccomp), the sandbox needs no
+root, and the whole thing is one Rust binary.
 
-Written in pure Rust using Linux Landlock and eBPF (aya), zsentinel runs
-build scripts, untrusted programs, and AI coding agents safely without
-needing C libraries or heavy containers.
+   $ zsentinel guard -p policies/ai-agent.toml --workspace ~/agent-workspace \
+       -- sh -c 'echo hi > note.txt && cat note.txt; echo hi > /tmp/x'
+   zsentinel: policy "zainium-ai-agent" enforced (Landlock ABI 11)
+   zsentinel: workspace /home/you/agent-workspace
+   hi
+   sh: line 1: /tmp/x: Permission denied
+
+The program wrote inside its workspace and was stopped at /tmp, which
+every user can normally write to.
 
 
-WHY ZAINIUM SENTINEL?
----------------------
+WHAT IT DOES
+------------
 
-Linux users often run build scripts, third-party apps, and AI coding agents
-that can access or change files anywhere on the system. Full containers are
-heavy to set up, and writing manual security rules is hard and easy to
-mess up.
+guard starts a program under a policy (a TOML file). The program, and
+everything it starts, can read only the read_only_paths, write only the
+read_write_paths and its workspace, and use only the TCP and UDP ports the
+policy lists. Unix sockets outside the sandbox (the D-Bus session bus, so
+no `systemd-run --user` escape), abstract sockets and signals to outside
+processes are blocked where the kernel supports it. A seccomp filter
+refuses what Landlock cannot see: MPTCP, raw and ICMP sockets, io_uring,
+and typing into the terminal with TIOCSTI. The environment is cut down to
+a short allowlist, so API keys and tokens in your shell stay out.
 
-zsentinel puts Linux kernel security into a simple command-line tool:
+verify runs known escapes inside a sandbox on your machine and prints
+which ones the kernel blocked.
 
-  * Safe File and Network Access (Landlock + seccomp):
-    Uses Linux Landlock to decide, before the program starts, which folders
-    it can read or write, which TCP and UDP ports it can use, and whether it
-    can reach unix sockets or signal processes outside the sandbox. A small
-    seccomp filter covers what Landlock does not (MPTCP, raw and ICMP
-    sockets, io_uring, TIOCSTI). The program gets a clean environment, so
-    tokens and keys in your shell do not leak into it. How much of this the
-    kernel can enforce depends on its version; see REQUIREMENTS.
+watch runs a program under guard and prints every file it opens, program
+it executes and socket it connects or binds, with full paths, as the
+kernel saw them (eBPF). It needs root to load the probe; the program still
+runs as you. A later version will turn this list into a policy.
 
-  * Pure Rust Monitoring (eBPF / aya):
-    `zsentinel watch` runs a program inside the sandbox and prints every
-    file it opens, every program it executes and every socket it connects
-    or binds, as the kernel sees them (full paths, after symlinks). No
-    libbpf or Clang is needed at runtime. Loading the probe needs root
-    (elevate or sudo); the watched program still runs as you.
+init-policy writes a starting policy that fits the machine.
 
-  * Made for Zainium OS and Standard Linux:
-    Works natively with Zainium OS (protecting /overlayer/syshub and
-    locking down /overlayer/agents) and also works on standard Linux
-    systems like Arch, Fedora, Ubuntu, and Debian.
-
-  * Static and musl Ready:
-    Builds cleanly with musl libc into a single, portable binary.
+On Zainium OS the policies use the real system paths under /overlayer
+(there is no /usr), and each agent gets its own workspace under
+/overlayer/agents. On Debian, Ubuntu, Fedora and Arch the usual /usr, /lib
+and /etc paths are used.
 
 
 PROJECT LAYOUT
@@ -132,7 +135,7 @@ The finished binary is target/release/zsentinel.
 QUICK START
 -----------
 
-1. Create a Policy:
+1. Create a policy:
 
    zsentinel init-policy --agent --output agent-policy.toml
 
@@ -158,7 +161,7 @@ QUICK START
    (mode 0700) with a private tmp/ inside, and points HOME, TMPDIR and the
    XDG folders there. /tmp and /dev/shm are never granted to an agent.
 
-2. Run a Program Inside the Sandbox:
+2. Run a program inside the sandbox:
 
    zsentinel guard --policy agent-policy.toml -- ./my-agent-script.sh
 
@@ -187,7 +190,7 @@ QUICK START
 
    These are ports, not hosts. 443 reaches any HTTPS server.
 
-4. Check Your Machine:
+4. Check your machine:
 
    zsentinel verify
 
@@ -196,18 +199,21 @@ QUICK START
    TCP and UDP to closed ports, MPTCP, io_uring, TIOCSTI) inside an agent
    sandbox and prints which ones were blocked.
 
-5. See What a Program Does:
+5. See what a program does:
 
    elevate zsentinel watch -p policies/ai-agent.toml -o events.txt \
-     -- sh -c 'echo hi > note.txt; cat note.txt'
+     -- sh -c 'echo hi > note.txt; cat note.txt; python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 443), 3)"'
 
-   (sudo works too.) The program runs under guard, as you, and every file
-   it opens, program it executes and socket it uses goes to events.txt:
+   (sudo works too.) The program runs under guard, as you. From events.txt
+   on Zainium, leaving out the reads:
 
-     35902 sh       write /home/you/agent-workspace/note.txt
-     35903 sh       exec  /usr/bin/cat
-     35902 python3  connect tcp 1.1.1.1:443
+     35902 sh              write /home/you/.cache/zs-watch/ws/note.txt
+     35903 sh              exec  /overlayer/syshub/bin/cat
+     35903 sh              exec  /overlayer/syshub/x86_64-zainium-linux-musl/lib/libc.so
+     35902 sh              exec  /overlayer/syshub/bin/python3.14
+     35902 python3         connect tcp 1.1.1.1:443
 
+   Each exec is followed by one for the ELF loader (musl's libc.so here).
    Without -o the events go to stderr. Opens that OverlayFS makes on its
    own internal mounts are left out; they are the kernel's, not the
    program's.
@@ -216,10 +222,8 @@ QUICK START
 SECURITY REPORTING
 ------------------
 
-zsentinel is built by Zainium Dynamics with a focus on memory safety and
-kernel security. If you find a way to bypass the sandbox or spot a kernel
-bug, please report it using a private security advisory on GitHub instead
-of a public issue.
+If you find a way out of the sandbox, please report it through a private
+security advisory on GitHub, not a public issue.
 
 
 LICENSE
