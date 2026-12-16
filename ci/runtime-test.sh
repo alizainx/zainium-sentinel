@@ -71,7 +71,7 @@ elif sudo -n true 2>/dev/null; then
     grep -qE " exec +/.*/cat$" "$tmp/events" || fail "no exec of cat"
     grep -qE " (write|rw) +$ws/note.txt$" "$tmp/events" || fail "no write of note.txt"
     grep -q " connect tcp 1.1.1.1:443$" "$tmp/events" || fail "no connect to 1.1.1.1:443"
-    bad=$(grep -E " (read|write|rw|exec) +[^/]" "$tmp/events" | head -5 | tr '\n' '|')
+    bad=$(grep -E " (read|write|rw|exec) +[^/ ]" "$tmp/events" | head -5 | tr '\n' '|')
     [ -z "$bad" ] || fail "relative path in events: $bad"
     [ "$(stat -c %U "$ws/note.txt")" = "$(id -un)" ] || fail "program did not run as the user"
     ls /sys/fs/cgroup | grep -q '^zsentinel-' && fail "a zsentinel cgroup was left behind"
