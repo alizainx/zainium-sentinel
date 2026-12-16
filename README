@@ -29,11 +29,11 @@ zsentinel puts Linux kernel security into a simple command-line tool:
     kernel can enforce depends on its version; see REQUIREMENTS.
 
   * Pure Rust Monitoring (eBPF / aya):
-    Watches program starts (execve), file opens, and network connections
-    directly from the Linux kernel using a BPF RingBuf. No libbpf or
-    runtime Clang is needed. The Landlock sandbox needs no root; loading
-    the eBPF monitor needs root or CAP_BPF (on Zainium, through elevate),
-    since most distros turn off unprivileged BPF.
+    `zsentinel watch` runs a program inside the sandbox and prints every
+    file it opens, every program it executes and every socket it connects
+    or binds, as the kernel sees them (full paths, after symlinks). No
+    libbpf or Clang is needed at runtime. Loading the probe needs root
+    (elevate or sudo); the watched program still runs as you.
 
   * Made for Zainium OS and Standard Linux:
     Works natively with Zainium OS (protecting /overlayer/syshub and
@@ -69,39 +69,64 @@ REQUIREMENTS
 
     An agent (a policy with a workspace) needs 7.1: on older kernels guard
     lists what stays open and does not start it unless you pass
-    --allow-weaker. The eBPF monitor also needs CONFIG_BPF_SYSCALL=y and
-    CONFIG_DEBUG_INFO_BTF=y.
-  * Privileges: the Landlock file sandbox needs none. Loading the eBPF
-    monitor needs root or CAP_BPF, since most distros disable unprivileged
-    BPF.
-  * Blocking (not just watching) uses the BPF LSM: CONFIG_BPF_LSM=y and
-    "bpf" in the active LSM list. Fedora usually has it; on Ubuntu add
-    lsm=...,bpf to the kernel command line and reboot. Without it zsentinel
-    still watches, it just cannot block from the LSM.
+    --allow-weaker.
+  * watch needs CONFIG_DEBUG_INFO_BTF=y (/sys/kernel/btf/vmlinux) and
+    cgroup v2. Every 6.7+ kernel from Debian, Ubuntu, Fedora and Arch has
+    both. It hooks the kernel with fentry, so "bpf" does not have to be in
+    the LSM list. Blocking stays with Landlock; eBPF only watches.
+  * Privileges: guard and verify need none. watch needs root to load the
+    probe, because distros turn off unprivileged BPF.
   * guard asks the kernel which Landlock ABI it has and builds the sandbox
     for exactly that. If a part cannot be enforced it stops instead of
     running with less. `zsentinel verify` tries a list of known escapes on
     your machine and shows which ones are blocked. Zainium's own kernel
     already has everything on.
-  * Rust: Stable Rust for the CLI; Rust nightly + bpf-linker if you want
-    to build sentinel-ebpf from source.
+  * Rust: stable, 1.85 or newer (edition 2024). No nightly: the probe is
+    built with stable rustc and RUSTC_BOOTSTRAP=1, which allows -Z
+    build-std. Building watch also needs rust-src and bpf-linker.
 
 
 HOW TO BUILD
 ------------
 
-1. Build the eBPF Probe:
+guard, verify and init-policy build with plain cargo:
 
-   cargo install bpf-linker
-   cargo +nightly build --manifest-path sentinel-ebpf/Cargo.toml \
-     --target bpfel-unknown-none -Z build-std=core --release
+   cargo build --release
 
-2. Build the CLI (zsentinel):
+`zsentinel watch` also needs the eBPF probe, which is compiled for the BPF
+target and embedded in the binary. For that you need just, rust-src, and a
+bpf-linker that uses the same LLVM major version as your rustc (compare
+`rustc -vV` with `bpf-linker --version`).
 
-   cargo build --release --package zsentinel-cli
+Debian 13 / Ubuntu 24.04 and newer:
 
-The finished binary will be at:
-   target/release/zsentinel
+   sudo apt install rustup just build-essential curl
+   rustup default stable
+
+Fedora:
+
+   sudo dnf install rustup just gcc curl
+   rustup-init -y && . "$HOME/.cargo/env"
+
+Arch Linux:
+
+   sudo pacman -S rustup just base-devel curl
+   rustup default stable
+
+Then, on any of them (Ubuntu's own rustc 1.75 is too old, which is why
+rustup is used):
+
+   rustup component add rust-src
+   cargo install cargo-binstall
+   cargo binstall bpf-linker      # prebuilt, LLVM matches current stable
+   just build                     # the probe, then zsentinel with watch
+
+Zainium OS (system rustc 1.100.1 with LLVM 22, no rust-src package):
+
+   just setup-zainium             # rust-src 1.100.1, bpf-linker for LLVM 22
+   just build
+
+The finished binary is target/release/zsentinel.
 
 
 QUICK START
@@ -170,6 +195,22 @@ QUICK START
    workspace, reaching the D-Bus session bus, signalling an outside process,
    TCP and UDP to closed ports, MPTCP, io_uring, TIOCSTI) inside an agent
    sandbox and prints which ones were blocked.
+
+5. See What a Program Does:
+
+   elevate zsentinel watch -p policies/ai-agent.toml -o events.txt \
+     -- sh -c 'echo hi > note.txt; cat note.txt'
+
+   (sudo works too.) The program runs under guard, as you, and every file
+   it opens, program it executes and socket it uses goes to events.txt:
+
+     35902 sh       write /home/you/agent-workspace/note.txt
+     35903 sh       exec  /usr/bin/cat
+     35902 python3  connect tcp 1.1.1.1:443
+
+   Without -o the events go to stderr. Opens that OverlayFS makes on its
+   own internal mounts are left out; they are the kernel's, not the
+   program's.
 
 
 SECURITY REPORTING
