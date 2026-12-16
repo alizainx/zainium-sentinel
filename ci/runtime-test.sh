@@ -11,15 +11,18 @@
 #    and no OverlayFS-internal or relative paths.
 set -eu
 Z=$(realpath "$1")
-fail() { echo "FAIL: $*" >&2; exit 1; }
+# On GitHub Actions the ::error:: line also becomes an annotation, which the
+# public API shows without logging in.
+fail() { echo "FAIL: $*" >&2; echo "::error::FAIL: $*"; exit 1; }
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'rc=$?; rm -rf "$tmp"; [ $rc -eq 0 ] || echo "::error::runtime-test.sh exited with $rc"' EXIT
 
 # --- the kernel's Landlock ABI, as guard reports it
 "$Z" guard -p policies/read-only.toml -- true 2>"$tmp/abi" || fail "guard could not run true: $(cat "$tmp/abi")"
 abi=$(sed -n 's/.*enforced (Landlock ABI \([0-9]*\)).*/\1/p' "$tmp/abi")
 [ -n "$abi" ] || fail "no ABI in: $(cat "$tmp/abi")"
 echo "kernel $(uname -r), Landlock ABI $abi"
+echo "::notice::kernel $(uname -r), Landlock ABI $abi"
 
 # --- verify, with what this ABI must block
 "$Z" verify --allow-weaker >"$tmp/verify" || true

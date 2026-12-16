@@ -13,7 +13,7 @@ jobs:
   userland:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Add rustfmt and clippy
         run: rustup component add rustfmt clippy
       - name: Format
@@ -34,7 +34,7 @@ jobs:
   watch:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Add rust-src and clippy
         run: rustup component add rust-src clippy
       - uses: cargo-bins/cargo-binstall@main
@@ -84,7 +84,7 @@ jobs:
     steps:
       - name: Container setup (not part of the README)
         run: ${{ matrix.prep }}
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: README steps
         shell: sh
         run: |
