@@ -1,0 +1,90 @@
+name: Release
+
+# Every push to main builds and tests the release tarball, so a broken
+# release build shows up before anyone tags. Pushing a tag vX.Y.Z also
+# publishes it: a static x86_64 binary, a source tarball and SHA256SUMS.
+# The release text is the annotated tag's message, followed by GitHub's
+# generated list of changes. Make the tag with:
+#
+#   git tag -a vX.Y.Z --cleanup=verbatim -F notes.md
+#
+# (verbatim, or git drops the markdown headings as comment lines)
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: x86_64-unknown-linux-musl
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Add rust-src and the musl target
+        run: |
+          rustup component add rust-src
+          rustup target add "$TARGET"
+      - uses: cargo-bins/cargo-binstall@main
+      - name: Install bpf-linker (prebuilt)
+        run: cargo binstall --no-confirm bpf-linker
+      - name: Tag matches the version in Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "::error::tag $GITHUB_REF_NAME but Cargo.toml says $v"; exit 1; }
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          [ "$(git cat-file -t "$GITHUB_REF_NAME")" = tag ] || { echo "::error::$GITHUB_REF_NAME is not an annotated tag"; exit 1; }
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::$GITHUB_REF_NAME has no message"; exit 1; }
+      - name: Build eBPF probe
+        run: |
+          RUSTC_BOOTSTRAP=1 cargo build --package sentinel-ebpf \
+            --target bpfel-unknown-none -Z build-std=core --release
+      - name: Build static zsentinel with watch
+        run: cargo build --release --locked --features zsentinel-cli/watch --target "$TARGET"
+      - name: Binary is static
+        run: |
+          bin=target/$TARGET/release/zsentinel
+          file "$bin"
+          file "$bin" | grep -q "static" || { echo "::error::zsentinel is not static"; exit 1; }
+      - name: Runtime tests on the release binary (verify, guard, watch)
+        run: sh ci/runtime-test.sh "target/$TARGET/release/zsentinel"
+      - name: Package
+        run: |
+          ver=${GITHUB_REF_NAME#v}
+          case "$GITHUB_REF" in refs/tags/*) ;; *) ver=0.0.0-$(git rev-parse --short HEAD) ;; esac
+          name=zsentinel-$ver-x86_64-linux
+          mkdir "$name"
+          cp "target/$TARGET/release/zsentinel" README LICENSE-MIT LICENSE-APACHE "$name/"
+          cp -r policies "$name/"
+          tar czf "$name.tar.gz" "$name"
+          src=zsentinel-$ver
+          git archive --format=tar.gz --prefix="$src/" -o "$src-src.tar.gz" HEAD
+          sha256sum "$name.tar.gz" "$src-src.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          echo "SRC=$src" >> "$GITHUB_ENV"
+      - name: Tarball works on its own
+        run: |
+          mkdir /tmp/unpack && tar xzf "$NAME.tar.gz" -C /tmp/unpack
+          /tmp/unpack/$NAME/zsentinel --version
+          /tmp/unpack/$NAME/zsentinel guard -p /tmp/unpack/$NAME/policies/read-only.toml -- true
+      - name: Source tarball builds on its own
+        run: |
+          tar xzf "$SRC-src.tar.gz" -C /tmp/unpack
+          cd "/tmp/unpack/$SRC" && cargo build --release --locked
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "zsentinel $GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes \
+            "$NAME.tar.gz" "$SRC-src.tar.gz" SHA256SUMS
