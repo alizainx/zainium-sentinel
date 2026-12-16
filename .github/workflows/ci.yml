@@ -9,7 +9,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Format, lint and build the userland (everything except the eBPF probe).
+  # guard, verify, init-policy: no eBPF toolchain needed.
   userland:
     runs-on: ubuntu-latest
     steps:
@@ -19,20 +19,36 @@ jobs:
       - name: Format
         run: cargo fmt --all -- --check
       - name: Clippy
-        run: cargo clippy --workspace --exclude sentinel-ebpf --all-targets -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
       - name: Build
-        run: cargo build --workspace --exclude sentinel-ebpf
+        run: cargo build
 
-  # Build the eBPF probe on its own target (nightly + build-std + bpf-linker).
-  ebpf:
+  # The eBPF probe and `zsentinel watch`. Stable rustc with RUSTC_BOOTSTRAP=1
+  # builds `core` for the BPF target from rust-src. bpf-linker comes prebuilt:
+  # building it from source needs a matching LLVM dev install, which the
+  # runner does not have (that is what failed here before).
+  watch:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install nightly with rust-src
-        run: rustup toolchain install nightly --component rust-src
-      - name: Install bpf-linker
-        run: cargo install bpf-linker
+      - name: Add rust-src and clippy
+        run: rustup component add rust-src clippy
+      - uses: cargo-bins/cargo-binstall@main
+      - name: Install bpf-linker (prebuilt)
+        run: cargo binstall --no-confirm bpf-linker
+      - name: Toolchain versions (rustc and bpf-linker must share an LLVM major)
+        run: |
+          rustc -vV
+          bpf-linker --version
       - name: Build eBPF probe
         run: |
-          cargo +nightly build --manifest-path sentinel-ebpf/Cargo.toml \
+          RUSTC_BOOTSTRAP=1 cargo build --package sentinel-ebpf \
             --target bpfel-unknown-none -Z build-std=core --release
+      - name: Clippy with watch
+        run: cargo clippy --features zsentinel-cli/watch --all-targets -- -D warnings
+      - name: Test with watch
+        run: cargo test --features zsentinel-cli/watch
+      - name: Build with watch
+        run: cargo build --release --features zsentinel-cli/watch
