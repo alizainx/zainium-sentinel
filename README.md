@@ -63,6 +63,11 @@ zsentinel in ~/.local/bin and the policies in
 ~/.local/share/zsentinel/policies, for your user only, on any distro. guard
 finds those policies by name, so `-p ai-agent-linux` is enough. Your own
 policies can go in ~/.config/zsentinel/policies, which is searched first.
+`just install /some/dir` puts them in /some/dir/bin and
+/some/dir/share/zsentinel instead; then pass policies by path. `just
+release` builds everything and packs `dist/` with the same three files as
+a GitHub release: the binary with the policies, the source, and
+SHA256SUMS.
 On Zainium OS it also looks in /overlayer/syshub/etc/zsentinel/policies,
 for policies that come with the system.
 
