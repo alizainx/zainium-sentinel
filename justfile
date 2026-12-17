@@ -46,7 +46,7 @@ ebpf:
 
 # build the userland, with `zsentinel watch` (needs `just ebpf` first)
 userland:
-    cargo build --release --features zsentinel-cli/watch
+    cargo build --release --features zsentinel/watch
 
 # build the CLI without `watch` (no eBPF toolchain needed)
 cli:

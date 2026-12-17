@@ -27,7 +27,7 @@ use aya_ebpf::{
     maps::{Array, RingBuf},
     programs::FEntryContext,
 };
-use sentinel_common::{Event, KIND_BIND, KIND_CONNECT, KIND_OPEN, PATH_LEN};
+use zsentinel_common::{Event, KIND_BIND, KIND_CONNECT, KIND_OPEN, PATH_LEN};
 
 // GPL-compatible license string: bpf_d_path and the probe_read helpers are
 // GPL-only. The source is also offered under MIT (see LICENSE-MIT).

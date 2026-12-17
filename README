@@ -229,7 +229,7 @@ security advisory on GitHub, not a public issue.
 LICENSE
 -------
 
-The userland crates (sentinel-common, sentinel-core, zsentinel-cli) are dual
+The userland crates (zsentinel-common, zsentinel-core, zsentinel) are dual
 licensed under either of:
 
   * Apache License, Version 2.0  (see LICENSE-APACHE)

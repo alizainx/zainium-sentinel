@@ -14,7 +14,7 @@ use clap::{Parser, Subcommand};
 mod verify;
 #[cfg(feature = "watch")]
 mod watch;
-use sentinel_core::{Coverage, MIN_ABI, Policy, Workspace};
+use zsentinel_core::{Coverage, MIN_ABI, Policy, Workspace};
 
 /// Run a program inside a Landlock sandbox and watch it with eBPF.
 #[derive(Parser)]
@@ -134,16 +134,16 @@ fn init_policy(
             output.display()
         );
     }
-    let flavour = if sentinel_core::is_zainium() {
+    let flavour = if zsentinel_core::is_zainium() {
         "Zainium OS"
     } else {
         "Linux"
     };
     let (text, kind) = if agent || workspace.is_some() {
-        let ws = workspace.unwrap_or_else(sentinel_core::default_workspace);
-        (sentinel_core::agent_policy(&ws), "AI-agent")
+        let ws = workspace.unwrap_or_else(zsentinel_core::default_workspace);
+        (zsentinel_core::agent_policy(&ws), "AI-agent")
     } else {
-        (sentinel_core::starter_policy().to_string(), "starter")
+        (zsentinel_core::starter_policy().to_string(), "starter")
     };
     std::fs::write(&output, text).with_context(|| format!("cannot write {}", output.display()))?;
     eprintln!(
@@ -192,7 +192,7 @@ fn guard(
     }
 
     // Resolve the policy's paths; the workspace is the writable root.
-    let mut paths = sentinel_core::resolve_paths(&policy);
+    let mut paths = zsentinel_core::resolve_paths(&policy);
     if let Some(ws) = &workspace {
         paths.read_write.push(ws.root.clone());
     }
@@ -211,8 +211,8 @@ fn guard(
     }
 
     // Landlock, then seccomp for what Landlock does not cover. No way back.
-    sentinel_core::apply(&paths, &policy.network, cov)?;
-    sentinel_core::seccomp::install(!policy.network.udp_connect.is_empty())?;
+    zsentinel_core::apply(&paths, &policy.network, cov)?;
+    zsentinel_core::seccomp::install(!policy.network.udp_connect.is_empty())?;
     eprintln!(
         "zsentinel: policy \"{}\" enforced (Landlock ABI {})",
         policy.name, cov.abi
@@ -223,7 +223,7 @@ fn guard(
     let mut cmd = Command::new(&command[0]);
     cmd.args(&command[1..])
         .env_clear()
-        .envs(sentinel_core::env::allowed_env(&policy.env_allow));
+        .envs(zsentinel_core::env::allowed_env(&policy.env_allow));
     if let Some(ws) = &workspace {
         eprintln!("zsentinel: workspace {}", ws.root.display());
         cmd.envs(ws.env()).current_dir(&ws.root);

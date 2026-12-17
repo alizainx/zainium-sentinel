@@ -28,7 +28,7 @@ use aya::{
     maps::{Array, RingBuf},
     programs::FEntry,
 };
-use sentinel_common::{
+use zsentinel_common::{
     Event, FLAG_EXEC, FMODE_READ, FMODE_WRITE, KIND_BIND, KIND_CONNECT, KIND_OPEN,
 };
 
@@ -88,7 +88,7 @@ pub fn watch(args: Args) -> Result<ExitCode> {
 
 fn run(args: &Args, user: &User, cgroup: &Cgroup, out: &mut dyn Write) -> Result<ExitCode> {
     // Offsets of the struct fields the probe reads, on this kernel.
-    let offsets = sentinel_core::btf::Btf::from_sys_fs()?;
+    let offsets = zsentinel_core::btf::Btf::from_sys_fs()?;
     let f_path = offsets.member_offset("file", "f_path")?;
     let f_mode = offsets.member_offset("file", "f_mode")?;
     let f_flags = offsets.member_offset("file", "f_flags")?;

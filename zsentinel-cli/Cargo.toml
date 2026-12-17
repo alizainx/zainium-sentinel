@@ -1,8 +1,15 @@
 [package]
-name = "zsentinel-cli"
+name = "zsentinel"
+description = "Run AI coding agents and other untrusted programs with only the folders and ports you allow (Landlock, seccomp, eBPF)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+readme = "../README"
+keywords = ["sandbox", "landlock", "ebpf", "ai-agents", "security"]
+categories = ["command-line-utilities", "os::linux-apis"]
 
 [[bin]]
 name = "zsentinel"
@@ -10,12 +17,13 @@ path = "src/main.rs"
 
 [features]
 # `zsentinel watch`: embeds the eBPF probe, so build it first (`just ebpf`).
-watch = ["dep:aya", "dep:sentinel-common"]
+# Not available from crates.io, since the probe is built outside this crate.
+watch = ["dep:aya", "dep:zsentinel-common"]
 
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
 libc.workspace = true
 aya = { workspace = true, optional = true }
-sentinel-core = { path = "../sentinel-core" }
-sentinel-common = { path = "../sentinel-common", optional = true }
+zsentinel-core.workspace = true
+zsentinel-common = { workspace = true, optional = true }

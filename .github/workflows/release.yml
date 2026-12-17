@@ -47,7 +47,7 @@ jobs:
           RUSTC_BOOTSTRAP=1 cargo build --package sentinel-ebpf \
             --target bpfel-unknown-none -Z build-std=core --release
       - name: Build static zsentinel with watch
-        run: cargo build --release --locked --features zsentinel-cli/watch --target "$TARGET"
+        run: cargo build --release --locked --features zsentinel/watch --target "$TARGET"
       - name: Binary is static
         run: |
           bin=target/$TARGET/release/zsentinel

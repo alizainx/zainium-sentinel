@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result};
-use sentinel_core::Workspace;
+use zsentinel_core::Workspace;
 
 const BLOCKED: u8 = 3;
 
@@ -33,7 +33,7 @@ pub fn verify(allow_weaker: bool) -> Result<ExitCode> {
 fn run_all(base: &Path, allow_weaker: bool) -> Result<ExitCode> {
     let ws = Workspace::prepare(&base.join("ws"))?;
     let policy = base.join("agent.toml");
-    fs::write(&policy, sentinel_core::agent_policy(&ws.root))?;
+    fs::write(&policy, zsentinel_core::agent_policy(&ws.root))?;
 
     // The probe binary must be reachable inside the sandbox: copy it into
     // the workspace, the one place the agent may execute from besides the base.

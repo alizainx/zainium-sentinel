@@ -3,10 +3,12 @@ name = "sentinel-ebpf"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-2.0-only OR MIT"
+# Built for the BPF target and embedded in zsentinel; not a crate on its own.
+publish = false
 
 [dependencies]
 aya-ebpf = "0.3"
-sentinel-common = { path = "../sentinel-common" }
+zsentinel-common = { path = "../sentinel-common" }
 
 [[bin]]
 name = "sentinel-ebpf"

@@ -49,11 +49,11 @@ jobs:
           RUSTC_BOOTSTRAP=1 cargo build --package sentinel-ebpf \
             --target bpfel-unknown-none -Z build-std=core --release
       - name: Clippy with watch
-        run: cargo clippy --features zsentinel-cli/watch --all-targets -- -D warnings
+        run: cargo clippy --features zsentinel/watch --all-targets -- -D warnings
       - name: Test with watch
-        run: cargo test --features zsentinel-cli/watch
+        run: cargo test --features zsentinel/watch
       - name: Build with watch
-        run: cargo build --release --features zsentinel-cli/watch
+        run: cargo build --release --features zsentinel/watch
       - name: Runtime tests (verify, guard, watch through sudo)
         run: sh ci/runtime-test.sh target/release/zsentinel
 
@@ -103,6 +103,6 @@ jobs:
           ./target/release/zsentinel --help
           ./target/release/zsentinel watch --help
           ./target/release/zsentinel init-policy --agent -o /tmp/p.toml
-          cargo test --features zsentinel-cli/watch
+          cargo test --features zsentinel/watch
           EOF
           sh -eux after.sh

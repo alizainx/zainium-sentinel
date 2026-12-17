@@ -16,6 +16,7 @@ edition = "2024"
 license = "Apache-2.0 OR MIT"
 authors = ["Ali Zain <heyalizain@gmail.com>"]
 repository = "https://github.com/alizainx/zainium-sentinel"
+rust-version = "1.85"
 
 [workspace.dependencies]
 anyhow = "1.0"
@@ -25,3 +26,5 @@ libc = "0.2"
 serde = { version = "1.0", features = ["derive"] }
 toml = "0.8"
 aya = "0.16"
+zsentinel-common = { path = "sentinel-common", version = "0.1.0" }
+zsentinel-core = { path = "sentinel-core", version = "0.1.0" }

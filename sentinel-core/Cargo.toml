@@ -1,8 +1,14 @@
 [package]
-name = "sentinel-core"
+name = "zsentinel-core"
+description = "Policy format, Landlock sandbox and seccomp filter behind zsentinel"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords = ["landlock", "sandbox", "seccomp", "security", "linux"]
+categories = ["os::linux-apis"]
 
 [dependencies]
 anyhow.workspace = true
