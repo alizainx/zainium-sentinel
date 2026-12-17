@@ -103,6 +103,18 @@ jobs:
           ./target/release/zsentinel --help
           ./target/release/zsentinel watch --help
           ./target/release/zsentinel init-policy --agent -o /tmp/p.toml
+          # just install put it in ~/.local, and -p finds policies there by
+          # name. (Whether Landlock works inside a container is not the point
+          # here, only the lookup.)
+          for name in read-only read-only.toml; do
+            out=$(~/.local/bin/zsentinel guard -p "$name" -- true 2>&1) || true
+            case "$out" in *"no policy"*) echo "$out"; exit 1;; esac
+          done
+          if out=$(~/.local/bin/zsentinel guard -p no-such-policy -- true 2>&1); then exit 1; fi
+          case "$out" in *"no policy no-such-policy"*) ;; *) echo "$out"; exit 1;; esac
+          just uninstall
+          test ! -e ~/.local/bin/zsentinel
+          test ! -e ~/.local/share/zsentinel
           cargo test --features zsentinel/watch
           EOF
           sh -eux after.sh

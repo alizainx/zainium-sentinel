@@ -90,6 +90,59 @@ impl Policy {
     }
 }
 
+/// Where policies are looked up by name: your own in ~/.config first, then
+/// the ones `just install` puts in ~/.local/share (the XDG variables move
+/// both, as usual), then on Zainium OS the ones in the base system.
+pub fn policy_dirs() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let xdg = |var: &str, default: &str| {
+        std::env::var_os(var)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| home.as_ref().map(|h| h.join(default)))
+            .map(|d| d.join("zsentinel/policies"))
+    };
+    let base = is_zainium().then(|| PathBuf::from(ZAINIUM_POLICIES));
+    [
+        xdg("XDG_CONFIG_HOME", ".config"),
+        xdg("XDG_DATA_HOME", ".local/share"),
+        base,
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// Where the Zainium base system keeps zsentinel's policies.
+const ZAINIUM_POLICIES: &str = "/overlayer/syshub/etc/zsentinel/policies";
+
+/// The file for `-p`. A path that exists, or anything with a `/` in it, is
+/// used as given. A bare name such as `ai-agent` or `ai-agent.toml` is looked
+/// up in `dirs`.
+pub fn find_policy(arg: &Path, dirs: &[PathBuf]) -> Result<PathBuf> {
+    if arg.exists() || arg.components().count() != 1 {
+        return Ok(arg.to_path_buf());
+    }
+    let mut names = vec![arg.to_path_buf()];
+    if arg.extension().is_none() {
+        names.push(arg.with_extension("toml"));
+    }
+    for dir in dirs {
+        for name in &names {
+            let path = dir.join(name);
+            if path.is_file() {
+                return Ok(path);
+            }
+        }
+    }
+    let looked: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
+    bail!(
+        "no policy {} here or in {}",
+        arg.display(),
+        looked.join(", ")
+    )
+}
+
 /// True on Zainium OS, where the whole system lives under /overlayer/syshub
 /// and there is no /usr, /bin or /lib at the root.
 pub fn is_zainium() -> bool {
@@ -209,6 +262,33 @@ read_write_paths = [
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_policies_by_name() {
+        let tmp = std::env::temp_dir().join(format!("zs-find-{}", std::process::id()));
+        let (mine, shipped) = (tmp.join("config"), tmp.join("share"));
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::create_dir_all(&shipped).unwrap();
+        std::fs::write(shipped.join("build.toml"), "").unwrap();
+        std::fs::write(shipped.join("agent.toml"), "").unwrap();
+        std::fs::write(mine.join("agent.toml"), "").unwrap();
+        let dirs = [mine.clone(), shipped.clone()];
+
+        let found = |arg: &str| find_policy(Path::new(arg), &dirs);
+        assert_eq!(found("build").unwrap(), shipped.join("build.toml"));
+        assert_eq!(found("build.toml").unwrap(), shipped.join("build.toml"));
+        // Your own copy wins over the installed one.
+        assert_eq!(found("agent").unwrap(), mine.join("agent.toml"));
+        // A path is never looked up elsewhere.
+        assert_eq!(found("./build").unwrap(), PathBuf::from("./build"));
+        let err = found("nope").unwrap_err().to_string();
+        assert!(
+            err.contains("no policy nope") && err.contains("config"),
+            "{err}"
+        );
+
+        std::fs::remove_dir_all(&tmp).unwrap();
+    }
 
     #[test]
     fn starter_policies_parse() {

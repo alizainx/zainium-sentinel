@@ -7,8 +7,10 @@ default:
 # -Z build-std, which compiles `core` for the BPF target from rust-src.
 # bpf-linker must use the same LLVM major as rustc (`rustc -vV`).
 
-# one-time on a rustup system: rust-src, and a prebuilt bpf-linker whose
-# LLVM matches current stable (needs: cargo install cargo-binstall)
+# bpf-linker comes prebuilt (needs: cargo install cargo-binstall), so its
+# LLVM matches current stable.
+
+# one-time on a rustup system: rust-src and bpf-linker
 setup:
     rustup component add rust-src
     cargo binstall -y bpf-linker
@@ -54,6 +56,26 @@ cli:
 
 # build the probe, then the userland
 build: ebpf userland
+
+local := env_var('HOME') / ".local"
+
+# Everything goes in ~/.local, for your user, on every distro and on Zainium
+# OS (where /overlayer/syshub is sealed and only zex writes to it). guard
+# finds the policies there by name: `zsentinel guard -p ai-agent-linux`.
+
+# install zsentinel in ~/.local/bin and the policies in ~/.local/share/zsentinel
+install:
+    @test -x target/release/zsentinel || { echo "no target/release/zsentinel: run just build first" >&2; exit 1; }
+    install -Dm755 target/release/zsentinel "{{local}}/bin/zsentinel"
+    install -Dm644 -t "{{local}}/share/zsentinel/policies" policies/*.toml
+    @echo "installed {{local}}/bin/zsentinel, policies in {{local}}/share/zsentinel/policies"
+
+# remove what `just install` put in ~/.local
+uninstall:
+    rm -f "{{local}}/bin/zsentinel"
+    rm -f "{{local}}/share/zsentinel/policies/"*.toml
+    rmdir "{{local}}/share/zsentinel/policies"
+    -rmdir "{{local}}/share/zsentinel" 2>/dev/null
 
 # format the whole workspace
 fmt:

@@ -44,7 +44,7 @@ enum Cmd {
     },
     /// Run a program confined to the paths in a policy.
     Guard {
-        /// The policy file.
+        /// The policy file, or the name of an installed one (`ai-agent-linux`).
         #[arg(short, long)]
         policy: PathBuf,
         /// Use this workspace instead of the one in the policy (one per agent).
@@ -68,7 +68,7 @@ enum Cmd {
     /// runs and socket it uses (needs root: run with elevate).
     #[cfg(feature = "watch")]
     Watch {
-        /// The policy file.
+        /// The policy file, or the name of an installed one.
         #[arg(short, long)]
         policy: PathBuf,
         /// Use this workspace instead of the one in the policy.
@@ -159,6 +159,7 @@ fn guard(
     allow_weaker: bool,
     command: Vec<OsString>,
 ) -> Result<()> {
+    let policy_path = zsentinel_core::find_policy(&policy_path, &zsentinel_core::policy_dirs())?;
     let policy = Policy::load(&policy_path)?;
 
     // The workspace, if any: create it private (0700) before anything else.

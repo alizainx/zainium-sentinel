@@ -58,7 +58,17 @@ tar xzf zsentinel-0.1.0-x86_64-linux.tar.gz
 ./zsentinel-0.1.0-x86_64-linux/zsentinel verify
 ```
 
-Or build it yourself, see [Building](#building).
+Or build it yourself, see [Building](#building). `just install` then puts
+zsentinel in ~/.local/bin and the policies in
+~/.local/share/zsentinel/policies, for your user only, on any distro. guard
+finds those policies by name, so `-p ai-agent-linux` is enough. Your own
+policies can go in ~/.config/zsentinel/policies, which is searched first.
+On Zainium OS it also looks in /overlayer/syshub/etc/zsentinel/policies,
+for policies that come with the system.
+
+~/.local/bin is on PATH by default on Debian, Ubuntu and Fedora; on Arch
+add it yourself. sudo and elevate don't search it, so for watch give the
+full path: `sudo ~/.local/bin/zsentinel watch ...`.
 
 ## Requirements
 
@@ -134,6 +144,7 @@ rustup component add rust-src
 cargo install cargo-binstall
 cargo binstall bpf-linker      # prebuilt, LLVM matches current stable
 just build                     # the probe, then zsentinel with watch
+just install                   # ~/.local/bin and ~/.local/share/zsentinel
 ```
 
 ### Zainium OS
@@ -144,9 +155,11 @@ yet, so `setup-zainium` fetches it:
 ```sh
 just setup-zainium             # rust-src 1.100.1, bpf-linker for LLVM 22
 just build
+just install
 ```
 
-Either way the binary ends up in `target/release/zsentinel`.
+Either way the binary is built in `target/release/zsentinel` before
+`just install` copies it. `just uninstall` removes it again.
 
 ## Quick start
 
