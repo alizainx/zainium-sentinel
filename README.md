@@ -1,0 +1,275 @@
+# zsentinel
+
+zsentinel runs a program with only the folders and ports you give it. I use
+it for AI coding agents, build scripts and anything else I'd rather not
+trust with my home directory. The kernel enforces the rules (Landlock and
+seccomp), so there's no container or daemon, the sandbox needs no root, and
+it's a single Rust binary.
+
+```console
+$ zsentinel guard -p policies/ai-agent.toml --workspace ~/agent-workspace \
+    -- sh -c 'echo hi > note.txt && cat note.txt; echo hi > /tmp/x'
+zsentinel: policy "zainium-ai-agent" enforced (Landlock ABI 11)
+zsentinel: workspace /home/you/agent-workspace
+hi
+sh: line 1: /tmp/x: Permission denied
+```
+
+The program could write in its workspace, but not to /tmp, which any user
+can normally write to.
+
+## Commands
+
+**guard** starts a program under a policy, which is a TOML file. The
+program and everything it starts can read only `read_only_paths`, write
+only `read_write_paths` and its workspace, and use only the TCP and UDP
+ports the policy lists. Where the kernel supports it, unix sockets outside
+the sandbox are blocked too (so no D-Bus, and no `systemd-run --user`
+escape), along with abstract sockets and signals to outside processes. A
+seccomp filter handles what Landlock can't see: MPTCP, raw and ICMP
+sockets, io_uring, and TIOCSTI. The environment is cut down to a short
+allowlist, so API keys and tokens in your shell don't get through.
+
+**verify** runs a set of known escapes inside a sandbox on your machine
+and tells you which ones the kernel blocked.
+
+**watch** runs a program under guard and logs every file it opens, every
+program it executes and every socket it connects or binds, with full
+paths, as the kernel saw them. It uses eBPF and needs root to load the
+probe. The program itself still runs as you. Turning this log into a
+policy is the next thing I'm working on.
+
+**init-policy** writes a starter policy for the machine it runs on.
+
+On Zainium OS the policies use the real system paths under /overlayer
+(there's no /usr), and each agent gets a workspace under /overlayer/agents.
+On Debian, Ubuntu, Fedora and Arch they use the usual /usr, /lib and /etc.
+
+## Install
+
+The [releases page](https://github.com/alizainx/zainium-sentinel/releases)
+has a static x86_64 binary with watch included:
+
+```sh
+curl -LO https://github.com/alizainx/zainium-sentinel/releases/download/v0.1.0/zsentinel-0.1.0-x86_64-linux.tar.gz
+curl -LO https://github.com/alizainx/zainium-sentinel/releases/download/v0.1.0/SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS
+tar xzf zsentinel-0.1.0-x86_64-linux.tar.gz
+./zsentinel-0.1.0-x86_64-linux/zsentinel verify
+```
+
+Or build it yourself, see [Building](#building).
+
+## Requirements
+
+Linux 6.7 or newer. guard won't run on anything older. Newer kernels close
+more holes:
+
+| Kernel | Landlock ABI | What it adds |
+|---|---|---|
+| 6.7 | 4 | files and TCP ports |
+| 6.12 | 6 | signals and abstract unix sockets stay inside the sandbox |
+| 7.1 | 9 | unix sockets outside the sandbox are blocked, including the D-Bus session bus that `systemd-run --user` goes through |
+| 7.2 | 10 | UDP is limited to the ports in the policy |
+
+An agent (a policy with a workspace) needs 7.1. On an older kernel guard
+lists what stays open and won't start the agent unless you pass
+`--allow-weaker`.
+
+guard builds the sandbox for exactly the Landlock ABI the kernel reports.
+If some part of a policy can't be enforced, it stops rather than run with
+less. Zainium's own kernel has everything turned on.
+
+watch also needs BTF (`CONFIG_DEBUG_INFO_BTF=y`, so /sys/kernel/btf/vmlinux
+exists) and cgroup v2. Every 6.7+ kernel from Debian, Ubuntu, Fedora and
+Arch has both. It attaches with fentry, so `bpf` doesn't have to be in the
+LSM list. eBPF only watches; blocking is Landlock's job.
+
+guard and verify need no privileges. watch needs root to load the probe,
+since distros turn off unprivileged BPF.
+
+## Building
+
+guard, verify and init-policy build with plain cargo (stable Rust 1.85 or
+newer):
+
+```sh
+cargo build --release
+```
+
+watch also needs the eBPF probe, which is compiled for the BPF target and
+embedded in the binary. For that you need `just`, `rust-src` and a
+`bpf-linker` built against the same LLVM major version as your rustc
+(compare `rustc -vV` with `bpf-linker --version`). No nightly: the probe
+builds on stable with `RUSTC_BOOTSTRAP=1`.
+
+### Debian 13 / Ubuntu 24.04 and newer
+
+```sh
+sudo apt install rustup just build-essential curl
+rustup default stable
+```
+
+### Fedora
+
+```sh
+sudo dnf install rustup just gcc curl
+rustup-init -y && . "$HOME/.cargo/env"
+```
+
+### Arch Linux
+
+```sh
+sudo pacman -S rustup just base-devel curl
+rustup default stable
+```
+
+### Then, on any of them
+
+Ubuntu's own rustc (1.75) is too old, which is why the steps above use
+rustup.
+
+```sh
+rustup component add rust-src
+cargo install cargo-binstall
+cargo binstall bpf-linker      # prebuilt, LLVM matches current stable
+just build                     # the probe, then zsentinel with watch
+```
+
+### Zainium OS
+
+The system rustc is 1.100.1 with LLVM 22, and there's no rust-src package
+yet, so `setup-zainium` fetches it:
+
+```sh
+just setup-zainium             # rust-src 1.100.1, bpf-linker for LLVM 22
+just build
+```
+
+Either way the binary ends up in `target/release/zsentinel`.
+
+## Quick start
+
+### 1. Make a policy
+
+```sh
+zsentinel init-policy --agent --output agent-policy.toml
+```
+
+init-policy writes paths that fit the machine: the system under /overlayer
+on Zainium OS, and /usr, /lib, /bin and /etc elsewhere. Without `--agent`
+you get a general starter policy instead. The agent policy on Zainium:
+
+```toml
+name = "ai-agent"
+workspace = "/overlayer/agents/workspace"
+read_only_paths = [
+    "/overlayer/syshub",
+    "/overlayer/zexlib/union",
+    "/proc",
+    "/dev/urandom",
+]
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+```
+
+The workspace is the only folder the agent can write to. guard creates it
+with mode 0700 and a private `tmp/` inside, and points HOME, TMPDIR and the
+XDG folders there. An agent never gets /tmp or /dev/shm.
+
+### 2. Run something in it
+
+```sh
+zsentinel guard --policy agent-policy.toml -- ./my-agent-script.sh
+```
+
+If the script, or anything it starts, tries to write outside its workspace
+and `read_write_paths`, the kernel refuses with EACCES. Give each agent its
+own folder with `--workspace`.
+
+On Zainium OS /overlayer/agents belongs to root, so create the workspace
+once and hand it to the agent's user:
+
+```sh
+elevate mkdir -p /overlayer/agents/<id>/workspace
+elevate chown <user> /overlayer/agents/<id>/workspace
+zsentinel guard --policy policies/ai-agent.toml \
+  --workspace /overlayer/agents/<id>/workspace -- ./my-agent-script.sh
+```
+
+Until you do, guard stops with an error. On other distros the default
+workspace is ~/agent-workspace and needs no setup.
+
+### 3. Network
+
+Every port is closed unless the policy opens it:
+
+```toml
+[network]
+tcp_connect = [443]    # HTTPS
+udp_connect = [53]     # DNS
+```
+
+These are ports, not hosts, so 443 reaches any HTTPS server.
+
+### 4. Check your machine
+
+```sh
+zsentinel verify
+```
+
+It tries each known escape inside an agent sandbox (leaking an API key,
+writing outside the workspace, reaching the D-Bus session bus, signalling
+an outside process, TCP and UDP to closed ports, MPTCP, io_uring, TIOCSTI
+and a few more) and prints which ones were blocked.
+
+### 5. See what a program does
+
+```sh
+elevate zsentinel watch -p policies/ai-agent.toml -o events.txt \
+  -- sh -c 'echo hi > note.txt; cat note.txt; python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 443), 3)"'
+```
+
+sudo works too. The program runs under guard, as you. Here's events.txt
+from Zainium, minus the reads:
+
+```
+35902 sh              write /home/you/.cache/zs-watch/ws/note.txt
+35903 sh              exec  /overlayer/syshub/bin/cat
+35903 sh              exec  /overlayer/syshub/x86_64-zainium-linux-musl/lib/libc.so
+35902 sh              exec  /overlayer/syshub/bin/python3.14
+35902 python3         connect tcp 1.1.1.1:443
+```
+
+Each exec is followed by one for the ELF loader (musl's libc.so here).
+Without `-o` the events go to stderr. OverlayFS opens files on its own
+internal mounts too; those are the kernel's, not the program's, so watch
+leaves them out.
+
+## Layout
+
+| Folder | Crate | What's in it |
+|---|---|---|
+| `sentinel-core/` | zsentinel-core | policy format, Landlock, seccomp, env allowlist |
+| `zsentinel-cli/` | zsentinel | the `zsentinel` command |
+| `sentinel-ebpf/` | (not published) | the eBPF probe, built with aya |
+| `sentinel-common/` | zsentinel-common | the event type the probe and the CLI share |
+
+## Security
+
+Found a way out of the sandbox? Please report it through a private security
+advisory on GitHub, not a public issue.
+
+## License
+
+The userland crates are licensed under either of [Apache-2.0](LICENSE-APACHE)
+or [MIT](LICENSE-MIT), at your option. Unless you say otherwise, anything
+you contribute is dual licensed the same way.
+
+The eBPF program declares the license string "Dual MIT/GPL", because the
+kernel only lets GPL-compatible programs use the GPL-only helpers it needs.
+Its source is GPL-2.0-only OR MIT.
+
+Copyright (c) 2026 Zainium Dynamics.

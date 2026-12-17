@@ -61,7 +61,7 @@ jobs:
           case "$GITHUB_REF" in refs/tags/*) ;; *) ver=0.0.0-$(git rev-parse --short HEAD) ;; esac
           name=zsentinel-$ver-x86_64-linux
           mkdir "$name"
-          cp "target/$TARGET/release/zsentinel" README LICENSE-MIT LICENSE-APACHE "$name/"
+          cp "target/$TARGET/release/zsentinel" README.md LICENSE-MIT LICENSE-APACHE "$name/"
           cp -r policies "$name/"
           tar czf "$name.tar.gz" "$name"
           src=zsentinel-$ver

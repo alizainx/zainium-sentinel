@@ -69,16 +69,16 @@ jobs:
       matrix:
         include:
           - distro: debian:trixie
-            heading: "Debian 13 / Ubuntu 24.04 and newer:"
+            heading: "Debian 13 / Ubuntu 24.04 and newer"
             prep: apt-get update && apt-get install -y sudo
           - distro: ubuntu:24.04
-            heading: "Debian 13 / Ubuntu 24.04 and newer:"
+            heading: "Debian 13 / Ubuntu 24.04 and newer"
             prep: apt-get update && apt-get install -y sudo
           - distro: fedora:latest
-            heading: "Fedora:"
+            heading: "Fedora"
             prep: dnf install -y sudo
           - distro: archlinux:latest
-            heading: "Arch Linux:"
+            heading: "Arch Linux"
             prep: pacman -Syu --noconfirm sudo
     container: ${{ matrix.distro }}
     steps:

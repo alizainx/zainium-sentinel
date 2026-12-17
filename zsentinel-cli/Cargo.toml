@@ -7,7 +7,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-readme = "../README"
+readme = "../README.md"
 keywords = ["sandbox", "landlock", "ebpf", "ai-agents", "security"]
 categories = ["command-line-utilities", "os::linux-apis"]
 
