@@ -149,11 +149,12 @@ just install                   # ~/.local/bin and ~/.local/share/zsentinel
 
 ### Zainium OS
 
-The system rustc is 1.100.1 with LLVM 22, and there's no rust-src package
-yet, so `setup-zainium` fetches it:
+rust-src comes from zex. The system rustc uses LLVM 22, so bpf-linker is
+built for that instead of the prebuilt one:
 
 ```sh
-just setup-zainium             # rust-src 1.100.1, bpf-linker for LLVM 22
+elevate zex install rust-src
+just setup-zainium             # checks rust-src, builds bpf-linker for LLVM 22
 just build
 just install
 ```
