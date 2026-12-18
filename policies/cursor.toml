@@ -1,0 +1,37 @@
+# zsentinel policy: Cursor CLI, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p cursor -- cursor-agent
+#
+# Cursor's agent bundles its own Node.js in ~/.local/share/cursor-agent.
+# Its config is in ~/.cursor, its login in ~/.config/cursor.
+#
+# Not tested yet: written from the agent's docs and source code (Dec 2026).
+# Log in once outside the sandbox: most logins listen on a localhost port,
+# which this policy doesn't open.
+
+name = "cursor"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = [
+    "~/.cursor",                 # config
+    "~/.config/cursor",          # auth.json
+    "~/.cache/cursor-compile-cache",
+]
+
+read_only_paths = [
+    "~/.local/share/cursor-agent", # the install
+    "/proc",
+    "/dev/urandom",
+]
+
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]

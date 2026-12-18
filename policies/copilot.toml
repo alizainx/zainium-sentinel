@@ -1,0 +1,38 @@
+# zsentinel policy: GitHub Copilot CLI, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p copilot -- copilot
+#
+# The login goes to the desktop keyring when one is reachable. The
+# sandbox closes the session bus, so Copilot keeps the token in
+# ~/.copilot/config.json instead (in plain text). It may also run `gh`,
+# which needs ~/.config/gh: add it to agent_dirs if you want that.
+#
+# Not tested yet: written from the agent's docs and source code (Dec 2026).
+# Log in once outside the sandbox: most logins listen on a localhost port,
+# which this policy doesn't open.
+
+name = "copilot"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = [
+    "~/.copilot",                # config, login, sessions
+    "~/.cache/copilot",
+]
+
+read_only_paths = [
+    "~/.local/bin/copilot",      # the binary
+    "/proc",
+    "/dev/urandom",
+]
+
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]

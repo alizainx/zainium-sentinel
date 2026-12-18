@@ -1,0 +1,38 @@
+# zsentinel policy: Block goose, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p goose -- goose
+#
+# goose keeps its files in the XDG folders. It can also read ~/.claude, which
+# this policy doesn't grant. ~/.agents is a skills folder Gemini reads too.
+#
+# Not tested yet: written from the agent's docs and source code (Dec 2026).
+# Log in once outside the sandbox: most logins listen on a localhost port,
+# which this policy doesn't open.
+
+name = "goose"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = [
+    "~/.config/goose",
+    "~/.local/share/goose",
+    "~/.local/state/goose",
+    "~/.agents",                 # skills
+]
+
+read_only_paths = [
+    "~/.local/bin/goose",        # the binary
+    "/proc",
+    "/dev/urandom",
+]
+
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]

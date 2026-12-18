@@ -1,0 +1,40 @@
+# zsentinel policy: aider, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p aider -- aider
+#
+# aider is a Python program (3.10 to 3.14), usually installed with uv or
+# pipx. It reads API keys from ~/.env and keeps .aider* files in the git
+# root, which is the workspace. Install folders that don't exist are
+# skipped with a note.
+#
+# Not tested yet: written from the agent's docs and source code (Dec 2026).
+# Log in once outside the sandbox: most logins listen on a localhost port,
+# which this policy doesn't open.
+
+name = "aider"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = [
+    "~/.aider",                  # caches, analytics, oauth keys
+]
+
+read_only_paths = [
+    "~/.local/share/uv",         # uv tool installs and Pythons
+    "~/.local/share/pipx",       # pipx installs
+    "~/.aider.conf.yml",
+    "~/.env",                    # API keys
+    "/proc",
+    "/dev/urandom",
+]
+
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]

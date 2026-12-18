@@ -1,0 +1,34 @@
+# zsentinel policy: Qwen Code, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p qwen -- qwen
+#
+# The standalone install bundles Node.js in ~/.local/lib/qwen-code.
+#
+# Not tested yet: written from the agent's docs and source code (Dec 2026).
+# Log in once outside the sandbox: most logins listen on a localhost port,
+# which this policy doesn't open.
+
+name = "qwen"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = [
+    "~/.qwen",                   # settings, login, history
+]
+
+read_only_paths = [
+    "~/.local/lib/qwen-code",    # the install
+    "/proc",
+    "/dev/urandom",
+]
+
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]
