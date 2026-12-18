@@ -349,6 +349,7 @@ mod tests {
             include_str!("../../policies/read-only.toml"),
             include_str!("../../policies/ai-agent.toml"),
             include_str!("../../policies/ai-agent-linux.toml"),
+            include_str!("../../policies/claude.toml"),
         ] {
             Policy::from_toml_str(text).unwrap();
         }
@@ -379,6 +380,7 @@ mod tests {
         for text in [
             include_str!("../../policies/ai-agent.toml"),
             include_str!("../../policies/ai-agent-linux.toml"),
+            include_str!("../../policies/claude.toml"),
         ] {
             let p = Policy::from_toml_str(text).unwrap();
             assert!(p.workspace.is_some());

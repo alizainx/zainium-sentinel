@@ -1,0 +1,41 @@
+# zsentinel policy: Claude Code, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p claude -- claude
+#
+# Claude keeps the real HOME, so it finds ~/.claude and ~/.claude.json and
+# you don't log in again or copy anything. It may change only the folder
+# you start it in, its own ~/.claude and ~/.claude.json, and a private tmp
+# (~/.cache/zsentinel/tmp/claude). The rest of your home, /tmp, the D-Bus
+# session bus and other agents' files (~/.codex, ~/.gemini, ...) stay out
+# of reach. The same file works on Zainium OS and on other distros.
+#
+# ~/.claude.json must exist: Claude makes it on its first run, but inside
+# the sandbox it can't create files in HOME. If you have never run Claude,
+# run it once outside, or `echo '{}' > ~/.claude.json`.
+
+name = "claude"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = ["~/.claude"]
+
+read_only_paths = [
+    "~/.local/share/claude",     # the native install: versions/<version>
+    "/proc",
+    "/dev/urandom",
+    # "~/.gitconfig",            # uncomment for git commits with your name
+]
+
+read_write_paths = [
+    "~/.claude.json",            # settings, project history, onboarding
+    "/dev/null",
+    "/dev/tty",
+]
+
+# Ports only, not hosts: 443 reaches any HTTPS server, and port 53 can carry
+# data out.
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]
