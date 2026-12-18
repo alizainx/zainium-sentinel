@@ -32,7 +32,7 @@ read_write_paths = [
 ]
 
 # Ports only, not hosts: 443 lets the agent reach any HTTPS server, and DNS
-# (UDP 53) can carry data out. Remove what your agent does not need.
+# (port 53) can carry data out. Remove what your agent does not need.
 [network]
-tcp_connect = [443]
+tcp_connect = [443, 53]    # 53: DNS answers too big for UDP come over TCP
 udp_connect = [53]

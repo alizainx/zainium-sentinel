@@ -227,8 +227,8 @@ Every port is closed unless the policy opens it:
 
 ```toml
 [network]
-tcp_connect = [443]    # HTTPS
-udp_connect = [53]     # DNS
+tcp_connect = [443, 53]    # HTTPS, and DNS over TCP
+udp_connect = [53]         # DNS
 ```
 
 These are ports, not hosts, so 443 reaches any HTTPS server.
