@@ -162,11 +162,15 @@ fn guard(
     let policy_path = zsentinel_core::find_policy(&policy_path, &zsentinel_core::policy_dirs())?;
     let policy = Policy::load(&policy_path)?;
 
-    // The workspace, if any: create it private (0700) before anything else.
+    // The workspace, if any: create it private (0700) before anything else,
+    // or with keep_home check the project folder. Then the agent's own
+    // folders, which must exist before Landlock can grant them.
     let workspace = match workspace.or_else(|| policy.workspace.clone()) {
+        Some(path) if policy.keep_home => Some(Workspace::project(&path, &policy.name)?),
         Some(path) => Some(Workspace::prepare(&path)?),
         None => None,
     };
+    zsentinel_core::create_agent_dirs(&policy.agent_dirs)?;
 
     // What this kernel can enforce. An agent is not started if something
     // it needs is missing, unless the user accepts that with --allow-weaker.
@@ -192,10 +196,13 @@ fn guard(
         );
     }
 
-    // Resolve the policy's paths; the workspace is the writable root.
+    // Resolve the policy's paths; the workspace and its tmp are writable.
     let mut paths = zsentinel_core::resolve_paths(&policy);
     if let Some(ws) = &workspace {
         paths.read_write.push(ws.root.clone());
+        if ws.keep_home {
+            paths.read_write.push(ws.tmp.clone());
+        }
     }
     for p in &paths.not_real {
         eprintln!(
@@ -219,8 +226,8 @@ fn guard(
         policy.name, cov.abi
     );
 
-    // A clean environment: the allowlist, then (for an agent) HOME, TMPDIR
-    // and the XDG folders inside the workspace.
+    // A clean environment: the allowlist, then (for an agent) TMPDIR, and
+    // unless keep_home also HOME and the XDG folders, inside the workspace.
     let mut cmd = Command::new(&command[0]);
     cmd.args(&command[1..])
         .env_clear()

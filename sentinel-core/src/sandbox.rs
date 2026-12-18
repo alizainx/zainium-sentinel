@@ -12,7 +12,8 @@ use landlock::{
     RulesetCreatedAttr, RulesetStatus, Scope, path_beneath_rules,
 };
 
-use crate::policy::{Network, Policy};
+use crate::policy::{Network, Policy, system_paths};
+use crate::workspace::expand_home;
 
 /// Landlock ABI 4 (Linux 6.7) is the floor: the first ABI that confines both
 /// files and TCP. Below it guard refuses to run.
@@ -106,22 +107,29 @@ pub struct ResolvedPaths {
 /// `canonicalize` alone would accept it. Landlock works on real inodes and
 /// knows nothing of that remap, so an absolute path is trusted only if its
 /// first component really is in `/`. Listing `/` is not remapped.
+/// A leading `~` means $HOME; without HOME the path is left as it is and
+/// ends up in `missing`.
 pub fn resolve_paths(policy: &Policy) -> ResolvedPaths {
     let root = real_root_entries();
-    let mut out = ResolvedPaths::default();
+    let mut out = ResolvedPaths {
+        read_only: policy.system.then(system_paths).unwrap_or_default(),
+        ..Default::default()
+    };
     for (paths, rw) in [
         (&policy.read_only_paths, false),
         (&policy.read_write_paths, true),
+        (&policy.agent_dirs, true),
     ] {
         for p in paths {
-            if !is_under_real_root(p, &root) {
-                out.not_real.push(p.clone());
+            let p = expand_home(p).unwrap_or_else(|_| p.clone());
+            if !is_under_real_root(&p, &root) {
+                out.not_real.push(p);
                 continue;
             }
-            match std::fs::canonicalize(p) {
+            match std::fs::canonicalize(&p) {
                 Ok(abs) if rw => out.read_write.push(abs),
                 Ok(abs) => out.read_only.push(abs),
-                Err(_) => out.missing.push(p.clone()),
+                Err(_) => out.missing.push(p),
             }
         }
     }

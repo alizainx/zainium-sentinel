@@ -23,10 +23,27 @@ pub struct Policy {
     #[serde(default)]
     pub read_write_paths: Vec<PathBuf>,
 
+    /// Read-only access to this system's programs and libraries, so one
+    /// policy works everywhere: see [`system_paths`].
+    #[serde(default)]
+    pub system: bool,
+
     /// Optional agent workspace: created if missing, writable, and the
     /// guarded program's HOME and TMPDIR point inside it. `~/` is allowed.
     #[serde(default)]
     pub workspace: Option<PathBuf>,
+
+    /// Agent only: keep the real HOME, so the agent finds its login and
+    /// settings where it always does. The workspace is then an existing
+    /// project folder (`.` is the folder guard starts in), and TMPDIR is
+    /// ~/.cache/zsentinel/tmp/<name>. Nothing else in HOME is granted.
+    #[serde(default)]
+    pub keep_home: bool,
+
+    /// The agent's own folders, such as ~/.claude: read-write, and created
+    /// (mode 0700) if missing, so a first run can make them.
+    #[serde(default)]
+    pub agent_dirs: Vec<PathBuf>,
 
     /// Ports the program may use. Everything else is denied.
     #[serde(default)]
@@ -82,9 +99,21 @@ impl Policy {
         }
         if self.read_only_paths.is_empty()
             && self.read_write_paths.is_empty()
+            && self.agent_dirs.is_empty()
             && self.workspace.is_none()
+            && !self.system
         {
             bail!("the policy allows no paths at all, so no program could even start");
+        }
+        if self.keep_home {
+            if self.workspace.is_none() {
+                bail!("`keep_home` needs a `workspace`, the project the agent may change");
+            }
+            // The name becomes a folder name under ~/.cache/zsentinel/tmp.
+            let ok = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+            if !self.name.chars().all(ok) || self.name.starts_with('.') {
+                bail!("with `keep_home` the name may use only letters, digits, '.', '_' and '-'");
+            }
         }
         Ok(())
     }
@@ -141,6 +170,20 @@ pub fn find_policy(arg: &Path, dirs: &[PathBuf]) -> Result<PathBuf> {
         arg.display(),
         looked.join(", ")
     )
+}
+
+/// What `system = true` grants read-only: the programs, libraries and
+/// system config of this machine. Folders that don't exist are left out.
+pub fn system_paths() -> Vec<PathBuf> {
+    let dirs: &[&str] = if is_zainium() {
+        &["/overlayer/syshub", "/overlayer/zexlib/union"]
+    } else {
+        &["/usr", "/lib", "/lib64", "/bin", "/etc", "/opt"]
+    };
+    dirs.iter()
+        .map(PathBuf::from)
+        .filter(|d| d.exists())
+        .collect()
 }
 
 /// True on Zainium OS, where the whole system lives under /overlayer/syshub
@@ -349,6 +392,22 @@ mod tests {
     fn misspelled_key_is_an_error() {
         let text = "name = \"x\"\nread_only_paths = [\"/usr\"]\nreadwrite_paths = [\"/tmp\"]\n";
         assert!(Policy::from_toml_str(text).is_err());
+    }
+
+    #[test]
+    fn keep_home_needs_a_workspace_and_a_plain_name() {
+        let ok = "name = \"a-1.b\"\nsystem = true\nworkspace = \".\"\nkeep_home = true\n";
+        assert!(Policy::from_toml_str(ok).is_ok());
+        assert!(Policy::from_toml_str("name = \"a\"\nsystem = true\nkeep_home = true\n").is_err());
+        let slash = "name = \"../x\"\nworkspace = \".\"\nkeep_home = true\n";
+        assert!(Policy::from_toml_str(slash).is_err());
+    }
+
+    #[test]
+    fn system_paths_exist() {
+        let paths = system_paths();
+        assert!(!paths.is_empty());
+        assert!(paths.iter().all(|p| p.is_dir()));
     }
 
     #[test]
