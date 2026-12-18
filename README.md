@@ -227,7 +227,37 @@ zsentinel guard --policy policies/ai-agent.toml \
 Until you do, guard stops with an error. On other distros the default
 workspace is ~/agent-workspace and needs no setup.
 
-### 3. Network
+### 3. Run a coding agent with its own login
+
+Agents like Claude Code keep their login and settings in HOME. The policies
+for them keep the real HOME, so nothing has to be copied or logged into
+again:
+
+```sh
+cd ~/my-project
+zsentinel guard -p claude -- claude
+```
+
+The agent may change the folder you start it in, its own files (for Claude
+~/.claude and ~/.claude.json) and a private tmp in ~/.cache/zsentinel/tmp.
+The rest of your home, /tmp, the session bus and the other agents' files
+stay closed. guard refuses to start from your home folder itself, since
+that would open all of it. The same file works on Zainium OS and on other
+distros.
+
+Four settings make this work:
+
+```toml
+system = true            # this OS's programs and libraries, read-only
+workspace = "."          # the folder guard is started in
+keep_home = true         # HOME stays real; TMPDIR is a private folder
+agent_dirs = ["~/.claude"]   # read-write, created 0700 if missing
+```
+
+A file such as ~/.claude.json has to exist already, because the agent can't
+create files in HOME. Claude makes it on its first run outside the sandbox.
+
+### 4. Network
 
 Every port is closed unless the policy opens it:
 
@@ -245,7 +275,7 @@ work, and without that port every lookup that uses `AI_ADDRCONFIG` fails.
 Landlock can't limit the port to loopback, so like 53 it's open to any
 host.
 
-### 4. Check your machine
+### 5. Check your machine
 
 ```sh
 zsentinel verify
@@ -256,7 +286,7 @@ writing outside the workspace, reaching the D-Bus session bus, signalling
 an outside process, TCP and UDP to closed ports, MPTCP, io_uring, TIOCSTI
 and a few more) and prints which ones were blocked.
 
-### 5. See what a program does
+### 6. See what a program does
 
 ```sh
 elevate zsentinel watch -p policies/ai-agent.toml -o events.txt \
