@@ -68,6 +68,30 @@ socket.getaddrinfo("localhost", 443, flags=socket.AI_ADDRCONFIG)
 socket.socket(socket.AF_INET, socket.SOCK_DGRAM).connect(("127.0.0.1", 65535))
 ' 2>"$tmp/err" || fail "AI_ADDRCONFIG lookup failed in the agent sandbox: $(tail -3 "$tmp/err")"
 
+# --- every agent policy that keeps HOME, in a scratch HOME holding all the
+# agents' folders: each agent may write its own folders and the project, and
+# can't read the others', ~/.ssh or HOME itself.
+toml() { python3 -c 'import sys, tomllib; p = tomllib.load(open(sys.argv[1], "rb")); print(" ".join(p.get("agent_dirs", [])) if p.get("keep_home") else "")' "$1"; }
+repo=$(pwd); home="$tmp/home"
+mkdir -p "$home/.ssh" "$home/project"; echo key >"$home/.ssh/id_ed25519"
+all=""
+for f in policies/*.toml; do for d in $(toml "$f"); do mkdir -p "$home/${d#\~/}"; all="$all $d"; done; done
+for f in policies/*.toml; do
+    mine=$(toml "$f"); [ -n "$mine" ] || continue
+    # The globbing happens out here: inside, HOME can't be listed.
+    others=$(for d in $all; do case " $mine " in *" $d "*) ;; *) echo "$home/${d#\~/}" ;; esac; done)
+    out=$(cd "$home/project" && HOME="$home" "$Z" guard -p "$repo/$f" --allow-weaker -- sh -c '
+        mine=$1; shift
+        for d in $mine; do d="$HOME/${d#\~/}"; touch "$d/p" 2>/dev/null || echo "cannot write $d"; done
+        touch p 2>/dev/null || echo "cannot write the project"
+        cat ~/.ssh/id_ed25519 2>/dev/null && echo "read ~/.ssh"
+        ls ~ >/dev/null 2>&1 && echo "listed HOME"
+        for d in "$@"; do ls "$d" >/dev/null 2>&1 && echo "read $d"; done
+        true' sh "$mine" $others 2>&1 | grep -v '^zsentinel: ') || true
+    [ -z "$out" ] || fail "$f: $(echo "$out" | tr '\n' '|')"
+    echo "$f: own folders writable, other agents and HOME closed"
+done
+
 # --- watch, as root through sudo
 if ! "$Z" watch --help >/dev/null 2>&1; then
     echo "built without the watch feature: watch not tested"
