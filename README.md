@@ -233,6 +233,12 @@ udp_connect = [53]     # DNS
 
 These are ports, not hosts, so 443 reaches any HTTPS server.
 
+When a policy opens any UDP port, guard also opens UDP 65535. musl's
+`getaddrinfo()` connects to 127.0.0.1:65535 to see whether IPv4 and IPv6
+work, and without that port every lookup that uses `AI_ADDRCONFIG` fails.
+Landlock can't limit the port to loopback, so like 53 it's open to any
+host.
+
 ### 4. Check your machine
 
 ```sh

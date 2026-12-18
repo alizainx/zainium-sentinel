@@ -216,6 +216,15 @@ pub fn apply(paths: &ResolvedPaths, net: &Network, cov: Coverage) -> Result<()> 
         created = created
             .add_rule(NetPort::new(0, AccessNet::BindUdp))
             .context("could not allow the UDP auto-bind")?;
+        // With AI_ADDRCONFIG, musl's getaddrinfo() connects a UDP socket to
+        // 127.0.0.1:65535 and [::1]:65535 to see which families work, and
+        // fails the whole lookup on EACCES. Landlock can't limit this to
+        // loopback, so 65535 is open to every host, like the DNS port.
+        if !net.udp_connect.contains(&65535) {
+            created = created
+                .add_rule(NetPort::new(65535, AccessNet::ConnectSendUdp))
+                .context("could not allow the resolver's address check")?;
+        }
     }
 
     let status = created
