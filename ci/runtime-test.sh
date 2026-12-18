@@ -6,7 +6,8 @@
 # 1. verify: every escape this kernel's Landlock ABI can block must be
 #    blocked; the ones it cannot must make guard refuse an agent unless
 #    --allow-weaker is given.
-# 2. guard: a policy error and a missing program must fail cleanly.
+# 2. guard: a policy error and a missing program must fail cleanly, and
+#    name lookups must work in an agent sandbox.
 # 3. watch (needs passwordless sudo): exec, write and connect must show up,
 #    and no OverlayFS-internal or relative paths.
 set -eu
@@ -56,6 +57,16 @@ printf 'name = "x"\nread_only_pathz = ["/"]\n' >"$tmp/bad.toml"
 if "$Z" guard -p "$tmp/bad.toml" -- true 2>"$tmp/err"; then fail "misspelled key accepted"; fi
 grep -q "read_only_pathz" "$tmp/err" || fail "error does not name the bad key: $(cat "$tmp/err")"
 if "$Z" guard -p policies/read-only.toml -- /nonexistent/prog 2>/dev/null; then fail "missing program succeeded"; fi
+
+# --- name lookups inside an agent sandbox. musl's getaddrinfo() with
+# AI_ADDRCONFIG connects UDP to 127.0.0.1:65535 first; glibc doesn't, so
+# the connect is also tried directly.
+if [ -d /overlayer/syshub ]; then agent=policies/ai-agent.toml; else agent=policies/ai-agent-linux.toml; fi
+"$Z" guard -p "$agent" --allow-weaker --workspace "$tmp/dns" -- python3 -c '
+import socket
+socket.getaddrinfo("localhost", 443, flags=socket.AI_ADDRCONFIG)
+socket.socket(socket.AF_INET, socket.SOCK_DGRAM).connect(("127.0.0.1", 65535))
+' 2>"$tmp/err" || fail "AI_ADDRCONFIG lookup failed in the agent sandbox: $(tail -3 "$tmp/err")"
 
 # --- watch, as root through sudo
 if ! "$Z" watch --help >/dev/null 2>&1; then
