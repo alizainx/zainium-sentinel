@@ -25,13 +25,20 @@ ebpf:
     RUSTC_BOOTSTRAP=1 cargo build --package sentinel-ebpf \
         --target bpfel-unknown-none -Z build-std=core --release
 
+# On Zainium OS zsentinel is linked against the system's musl loader. A
+# static binary doesn't load libsys_resolver.so, so it can't start programs
+# whose ELF interpreter is an FHS path such as /lib/ld-musl-x86_64.so.1
+# (Claude Code is one): exec fails with "No such file or directory".
+zainium_loader := "/overlayer/syshub/x86_64-zainium-linux-musl/lib/ld-musl-x86_64.so.1"
+link := if path_exists(zainium_loader) == "true" { "RUSTFLAGS='-C target-feature=-crt-static -C link-arg=-Wl,-dynamic-linker=" + zainium_loader + "' " } else { "" }
+
 # build the userland, with `zsentinel watch` (needs `just ebpf` first)
 userland:
-    cargo build --release --features zsentinel/watch
+    {{link}}cargo build --release --features zsentinel/watch
 
 # build the CLI without `watch` (no eBPF toolchain needed)
 cli:
-    cargo build --release
+    {{link}}cargo build --release
 
 # build the probe, then the userland
 build: ebpf userland

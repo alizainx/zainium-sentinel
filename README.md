@@ -164,6 +164,12 @@ just build
 just install
 ```
 
+On Zainium `just build` links zsentinel against the system's musl loader
+instead of statically. A static zsentinel doesn't load libsys_resolver.so,
+so it can't start programs whose ELF interpreter is an FHS path like
+/lib/ld-musl-x86_64.so.1, Claude Code among them. The static release binary
+has the same problem there, so on Zainium build it with `just`.
+
 Either way the binary is built in `target/release/zsentinel` before
 `just install` copies it. `just uninstall` removes it again.
 
