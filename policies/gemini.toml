@@ -1,0 +1,37 @@
+# zsentinel policy: Google Gemini CLI, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p gemini -- gemini
+#
+# Gemini CLI runs on Node.js 20 or newer. A system Node and an npm global
+# install under /usr (or /overlayer) are covered by `system`; if npm puts
+# global packages in your home, add that folder to read_only_paths.
+# ~/.agents is a skills folder that goose reads too.
+#
+# Not tested yet: written from the agent's docs and source code (Dec 2026).
+# Log in once outside the sandbox: most logins listen on a localhost port,
+# which this policy doesn't open.
+
+name = "gemini"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = [
+    "~/.gemini",                 # settings, login, history
+    "~/.agents",                 # skills
+]
+
+read_only_paths = [
+    "/proc",
+    "/dev/urandom",
+]
+
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]

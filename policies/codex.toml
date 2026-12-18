@@ -1,0 +1,34 @@
+# zsentinel policy: OpenAI Codex CLI, with its own login and settings.
+#
+#   cd ~/my-project
+#   zsentinel guard -p codex -- codex
+#
+# Everything Codex keeps is in ~/.codex: config, auth.json, sessions,
+# and the standalone install in ~/.codex/packages, so it may update itself.
+#
+# Not tested yet: written from the agent's docs and source code (Dec 2026).
+# Log in once outside the sandbox: most logins listen on a localhost port,
+# which this policy doesn't open.
+
+name = "codex"
+system = true
+workspace = "."
+keep_home = true
+
+agent_dirs = [
+    "~/.codex",                  # config, login, sessions, install
+]
+
+read_only_paths = [
+    "/proc",
+    "/dev/urandom",
+]
+
+read_write_paths = [
+    "/dev/null",
+    "/dev/tty",
+]
+
+[network]
+tcp_connect = [443, 53]
+udp_connect = [53]
