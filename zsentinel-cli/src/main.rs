@@ -4,8 +4,9 @@
 //! zsentinel: the command-line tool.
 
 use std::ffi::OsString;
+use std::io::Write;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 use anyhow::{Context, Result, bail};
@@ -26,8 +27,22 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Run a program in its sandbox: `zsentinel run claude`.
+    #[command(alias = "guard")]
+    Run(RunArgs),
+    /// Try known escapes from inside an agent sandbox and report which this
+    /// machine blocks.
+    #[command(alias = "verify")]
+    Check {
+        /// Also run the probes when the kernel leaves known escapes open.
+        #[arg(long)]
+        allow_weaker: bool,
+    },
+    /// List the installed policies, the names `run -p` takes.
+    List,
     /// Write a starter policy file you can edit.
-    InitPolicy {
+    #[command(alias = "init-policy")]
+    Init {
         /// Where to write it.
         #[arg(short, long, default_value = "policy.toml")]
         output: PathBuf,
@@ -39,86 +54,128 @@ enum Cmd {
         agent: bool,
         /// The agent's workspace (implies --agent). Default:
         /// /overlayer/agents/workspace on Zainium, ~/agent-workspace elsewhere.
-        #[arg(long)]
-        workspace: Option<PathBuf>,
+        #[arg(short = 'C', long = "dir", alias = "workspace")]
+        dir: Option<PathBuf>,
     },
-    /// Run a program confined to the paths in a policy.
-    Guard {
-        /// The policy file, or the name of an installed one (`ai-agent-linux`).
-        #[arg(short, long)]
-        policy: PathBuf,
-        /// Use this workspace instead of the one in the policy (one per agent).
-        #[arg(long)]
-        workspace: Option<PathBuf>,
-        /// Run an agent even when this kernel leaves known escapes open.
-        #[arg(long)]
-        allow_weaker: bool,
-        /// The program and its arguments, after `--`.
-        #[arg(last = true, required = true)]
-        command: Vec<OsString>,
-    },
-    /// Try known escapes from inside an agent sandbox and report which this
-    /// kernel blocks.
-    Verify {
-        /// Also run the probes when the kernel leaves known escapes open.
-        #[arg(long)]
-        allow_weaker: bool,
-    },
-    /// Run a program under guard and print every file it opens, program it
-    /// runs and socket it uses (needs root: run with elevate).
+    /// Like run, and print every file the program opens, program it runs
+    /// and socket it uses (needs root: run with elevate).
     #[cfg(feature = "watch")]
     Watch {
-        /// The policy file, or the name of an installed one.
-        #[arg(short, long)]
-        policy: PathBuf,
-        /// Use this workspace instead of the one in the policy.
-        #[arg(long)]
-        workspace: Option<PathBuf>,
-        /// Run an agent even when this kernel leaves known escapes open.
-        #[arg(long)]
-        allow_weaker: bool,
+        #[command(flatten)]
+        run: RunArgs,
         /// Write the events to this file instead of stderr.
         #[arg(short, long)]
         output: Option<PathBuf>,
-        /// The program and its arguments, after `--`.
-        #[arg(last = true, required = true)]
-        command: Vec<OsString>,
     },
     #[command(name = "__probe", hide = true)]
     Probe { name: String, arg: String },
 }
 
+/// What run and watch take.
+#[derive(clap::Args)]
+struct RunArgs {
+    /// The policy: a file, or the name of an installed one. Default: the
+    /// one named after the program (`claude` for `claude`).
+    #[arg(short, long)]
+    policy: Option<PathBuf>,
+    /// The project or workspace folder, instead of the policy's.
+    #[arg(short = 'C', long = "dir", alias = "workspace")]
+    dir: Option<PathBuf>,
+    /// Run an agent even when this kernel leaves known escapes open.
+    #[arg(long)]
+    allow_weaker: bool,
+    /// The program and its arguments. Everything after the program goes to
+    /// it, so `zsentinel run claude -p hi` passes `-p hi` to claude.
+    #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+    command: Vec<OsString>,
+}
+
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     match cli.command {
-        Cmd::Verify { allow_weaker } => verify::verify(allow_weaker),
+        Cmd::Check { allow_weaker } => verify::verify(allow_weaker),
         #[cfg(feature = "watch")]
-        Cmd::Watch {
-            policy,
-            workspace,
-            allow_weaker,
+        Cmd::Watch { run, output } => watch::watch(watch::Args {
+            policy: policy_for(
+                run.policy.as_deref(),
+                &run.command,
+                &zsentinel_core::policy_dirs(),
+            )?,
+            workspace: run.dir,
+            allow_weaker: run.allow_weaker,
             output,
-            command,
-        } => watch::watch(watch::Args {
-            policy,
-            workspace,
-            allow_weaker,
-            output,
-            command,
+            command: run.command,
         }),
         Cmd::Probe { name, arg } => Ok(verify::probe(&name, &arg)),
-        Cmd::InitPolicy {
+        Cmd::List => list().map(|()| ExitCode::SUCCESS),
+        Cmd::Init {
             output,
             force,
             agent,
-            workspace,
-        } => init_policy(output, force, agent, workspace).map(|()| ExitCode::SUCCESS),
-        Cmd::Guard {
-            policy,
-            workspace,
-            allow_weaker,
-            command,
-        } => guard(policy, workspace, allow_weaker, command).map(|()| ExitCode::SUCCESS),
+            dir,
+        } => init_policy(output, force, agent, dir).map(|()| ExitCode::SUCCESS),
+        Cmd::Run(run) => {
+            let policy = policy_for(
+                run.policy.as_deref(),
+                &run.command,
+                &zsentinel_core::policy_dirs(),
+            )?;
+            run_sandboxed(policy, run.dir, run.allow_weaker, run.command)
+                .map(|()| ExitCode::SUCCESS)
+        }
+    }
+}
+
+/// The policy file for `-p`, or without it the installed policy named
+/// after the program. Never a policy file that merely sits in the current
+/// folder under the program's name.
+fn policy_for(arg: Option<&Path>, command: &[OsString], dirs: &[PathBuf]) -> Result<PathBuf> {
+    if let Some(arg) = arg {
+        return zsentinel_core::find_policy(arg, dirs);
+    }
+    let name = Path::new(&command[0])
+        .file_name()
+        .context("the program has no file name")?;
+    zsentinel_core::find_installed_policy(Path::new(name), dirs).with_context(|| {
+        format!(
+            "no policy is named after {}: pass one with -p (zsentinel list shows them)",
+            name.to_string_lossy()
+        )
+    })
+}
+
+/// Each policy folder, and the policies in it with the first line of
+/// their header comment.
+fn list() -> Result<()> {
+    let mut out = String::new();
+    for dir in zsentinel_core::policy_dirs() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            out += &format!("{} (none)\n", dir.display());
+            continue;
+        };
+        out += &format!("{}\n", dir.display());
+        let mut files: Vec<PathBuf> = entries
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .collect();
+        files.sort();
+        for file in files {
+            let name = file.file_stem().unwrap_or_default().to_string_lossy();
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            let about = text
+                .lines()
+                .next()
+                .and_then(|l| l.strip_prefix('#'))
+                .map(|l| l.trim().trim_start_matches("zsentinel policy:").trim())
+                .unwrap_or("")
+                .trim_end_matches('.');
+            out += &format!("  {name:<16} {about}\n");
+        }
+    }
+    // `zsentinel list | head` closes the pipe early; that's not an error.
+    match std::io::stdout().write_all(out.as_bytes()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.into()),
+        _ => Ok(()),
     }
 }
 
@@ -153,7 +210,7 @@ fn init_policy(
     Ok(())
 }
 
-fn guard(
+fn run_sandboxed(
     policy_path: PathBuf,
     workspace: Option<PathBuf>,
     allow_weaker: bool,
@@ -265,4 +322,90 @@ fn close_inherited_fds() -> Result<()> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_args(argv: &[&str]) -> RunArgs {
+        match Cli::try_parse_from(argv).unwrap().command {
+            Cmd::Run(r) => r,
+            _ => panic!("not run: {argv:?}"),
+        }
+    }
+
+    #[test]
+    fn flags_after_the_program_go_to_the_program() {
+        let r = run_args(&["zsentinel", "run", "claude", "-p", "hi"]);
+        assert!(r.policy.is_none());
+        assert_eq!(r.command, ["claude", "-p", "hi"]);
+
+        let r = run_args(&[
+            "zsentinel",
+            "run",
+            "-p",
+            "build",
+            "-C",
+            "/w",
+            "--",
+            "cargo",
+            "-q",
+        ]);
+        assert_eq!(r.policy, Some(PathBuf::from("build")));
+        assert_eq!(r.dir, Some(PathBuf::from("/w")));
+        assert_eq!(r.command, ["cargo", "-q"]);
+    }
+
+    #[test]
+    fn old_names_still_work() {
+        let r = run_args(&[
+            "zsentinel",
+            "guard",
+            "-p",
+            "x",
+            "--workspace",
+            "/w",
+            "--",
+            "true",
+        ]);
+        assert_eq!(r.dir, Some(PathBuf::from("/w")));
+        assert!(matches!(
+            Cli::try_parse_from(["zsentinel", "verify"])
+                .unwrap()
+                .command,
+            Cmd::Check { .. }
+        ));
+        assert!(matches!(
+            Cli::try_parse_from(["zsentinel", "init-policy", "--agent"])
+                .unwrap()
+                .command,
+            Cmd::Init { agent: true, .. }
+        ));
+    }
+
+    #[test]
+    fn run_needs_a_program() {
+        assert!(Cli::try_parse_from(["zsentinel", "run"]).is_err());
+        assert!(Cli::try_parse_from(["zsentinel", "run", "-p", "x"]).is_err());
+    }
+
+    #[test]
+    fn the_policy_is_named_after_the_program_file() {
+        let dir = std::env::temp_dir().join(format!("zs-pf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("claude.toml"), "").unwrap();
+        let dirs = [dir.clone()];
+        let found = |prog: &str| policy_for(None, &[prog.into()], &dirs);
+        assert_eq!(
+            found("/home/u/.local/bin/claude").unwrap(),
+            dir.join("claude.toml")
+        );
+        let err = format!("{:#}", found("sh").unwrap_err());
+        assert!(err.contains("no policy is named after sh"), "{err}");
+        // -p wins over the program name.
+        let p = policy_for(Some(Path::new("/x.toml")), &["claude".into()], &dirs).unwrap();
+        assert_eq!(p, PathBuf::from("/x.toml"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

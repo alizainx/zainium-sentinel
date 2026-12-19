@@ -88,7 +88,7 @@ impl Workspace {
         if home.starts_with(&root) {
             bail!(
                 "{} would give the agent your whole home; run it from a project folder \
-                 or pass --workspace",
+                 or pass -C DIR",
                 root.display()
             );
         }
@@ -151,7 +151,7 @@ fn make_private_dir(dir: &Path) -> Result<()> {
             .with_context(|| {
                 format!(
                     "cannot create workspace folder {} (on Zainium, /overlayer/agents \
-                     belongs to root: create it once with elevate, or pass --workspace)",
+                     belongs to root: create it once with elevate, or pass -C DIR)",
                     dir.display()
                 )
             })?;

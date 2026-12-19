@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 // Copyright (c) 2026 Zainium Dynamics
 
-//! `zsentinel watch`: run a program under `guard` and print every file it
+//! `zsentinel watch`: run a program under `zsentinel run` and print every file it
 //! opens, every program it executes and every socket it connects or binds,
 //! as the kernel sees them.
 //!
@@ -9,7 +9,7 @@
 //! elevate (or sudo) and does this, in order:
 //!   1. create a cgroup and look up struct offsets in the kernel's BTF
 //!   2. load the probe with those values and attach it
-//!   3. start `zsentinel guard ...` in the cgroup, as the user who ran elevate
+//!   3. start `zsentinel run ...` in the cgroup, as the user who ran elevate
 //!   4. print events until that program exits, then remove the cgroup
 
 use std::ffi::{CStr, CString, OsString};
@@ -126,10 +126,10 @@ fn run(args: &Args, user: &User, cgroup: &Cgroup, out: &mut dyn Write) -> Result
     }
     let mut ring = RingBuf::try_from(ebpf.take_map("EVENTS").context("no EVENTS map")?)?;
 
-    // The program, through guard, in the cgroup, as the user.
-    let mut child = guard_command(args, user, cgroup)?
+    // The program, through zsentinel run, in the cgroup, as the user.
+    let mut child = run_command(args, user, cgroup)?
         .spawn()
-        .context("cannot start zsentinel guard")?;
+        .context("cannot start zsentinel run")?;
     // Ctrl-C is for the program. We stop when it exits.
     // SAFETY: setting a signal to SIG_IGN has no handler to get wrong.
     unsafe {
@@ -241,18 +241,18 @@ fn socket_target(e: &Event) -> String {
     }
 }
 
-/// `zsentinel guard ...` with the same options, run as the user.
-fn guard_command(args: &Args, user: &User, cgroup: &Cgroup) -> Result<Command> {
+/// `zsentinel run ...` with the same options, run as the user.
+fn run_command(args: &Args, user: &User, cgroup: &Cgroup) -> Result<Command> {
     let mut cmd = Command::new(std::env::current_exe()?);
-    cmd.arg("guard").arg("--policy").arg(&args.policy);
+    cmd.arg("run").arg("-p").arg(&args.policy);
     if let Some(ws) = &args.workspace {
-        cmd.arg("--workspace").arg(ws);
+        cmd.arg("-C").arg(ws);
     }
     if args.allow_weaker {
         cmd.arg("--allow-weaker");
     }
     cmd.arg("--").args(&args.command);
-    // elevate gives root's HOME; guard's env allowlist passes these through.
+    // elevate gives root's HOME; run's env allowlist passes these through.
     cmd.env("HOME", &user.home)
         .env("USER", &user.name)
         .env("LOGNAME", &user.name)

@@ -16,7 +16,7 @@ use crate::policy::{Network, Policy, system_paths};
 use crate::workspace::expand_home;
 
 /// Landlock ABI 4 (Linux 6.7) is the floor: the first ABI that confines both
-/// files and TCP. Below it guard refuses to run.
+/// files and TCP. Below it zsentinel refuses to run.
 pub const MIN_ABI: i32 = 4;
 
 /// `LANDLOCK_CREATE_RULESET_VERSION` from <linux/landlock.h>.

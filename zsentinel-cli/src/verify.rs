@@ -4,7 +4,7 @@
 //! `zsentinel verify`: try known escapes from inside an agent sandbox on this
 //! machine and report which ones the kernel actually blocks.
 //!
-//! Each probe runs as `zsentinel guard ... -- <copy of zsentinel> __probe <name>`.
+//! Each probe runs as `zsentinel run ... -- <copy of zsentinel> __probe <name>`.
 //! A probe exits 0 if the escape worked, BLOCKED if it was denied.
 
 use std::ffi::OsString;
@@ -93,10 +93,10 @@ fn run_all(base: &Path, allow_weaker: bool) -> Result<ExitCode> {
     let mut escaped = 0;
     for (name, arg, what) in &probes {
         let mut cmd = Command::new(std::env::current_exe()?);
-        cmd.arg("guard")
-            .arg("--policy")
+        cmd.arg("run")
+            .arg("-p")
             .arg(&policy)
-            .arg("--workspace")
+            .arg("-C")
             .arg(&ws.root);
         if allow_weaker {
             cmd.arg("--allow-weaker");
@@ -109,7 +109,7 @@ fn run_all(base: &Path, allow_weaker: bool) -> Result<ExitCode> {
             .env("ZS_VERIFY_SECRET", "sk-verify")
             .stdin(Stdio::null())
             .output()
-            .context("cannot run guard")?;
+            .context("cannot run zsentinel run")?;
         let verdict = match out.status.code() {
             Some(0) => {
                 escaped += 1;

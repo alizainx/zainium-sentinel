@@ -35,7 +35,7 @@ pub struct Policy {
 
     /// Agent only: keep the real HOME, so the agent finds its login and
     /// settings where it always does. The workspace is then an existing
-    /// project folder (`.` is the folder guard starts in), and TMPDIR is
+    /// project folder (`.` is the folder zsentinel starts in), and TMPDIR is
     /// ~/.cache/zsentinel/tmp/<name>. Nothing else in HOME is granted.
     #[serde(default)]
     pub keep_home: bool,
@@ -152,24 +152,26 @@ pub fn find_policy(arg: &Path, dirs: &[PathBuf]) -> Result<PathBuf> {
     if arg.exists() || arg.components().count() != 1 {
         return Ok(arg.to_path_buf());
     }
-    let mut names = vec![arg.to_path_buf()];
-    if arg.extension().is_none() {
-        names.push(arg.with_extension("toml"));
+    find_installed_policy(arg, dirs)
+}
+
+/// The policy called `name` (with or without `.toml`) in `dirs`, the first
+/// folder that has one. The current folder is not looked at.
+pub fn find_installed_policy(name: &Path, dirs: &[PathBuf]) -> Result<PathBuf> {
+    let mut files = vec![name.to_path_buf()];
+    if name.extension().is_none() {
+        files.push(name.with_extension("toml"));
     }
     for dir in dirs {
-        for name in &names {
-            let path = dir.join(name);
+        for file in &files {
+            let path = dir.join(file);
             if path.is_file() {
                 return Ok(path);
             }
         }
     }
     let looked: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
-    bail!(
-        "no policy {} here or in {}",
-        arg.display(),
-        looked.join(", ")
-    )
+    bail!("no policy {} in {}", name.display(), looked.join(", "))
 }
 
 /// What `system = true` grants read-only: the programs, libraries and
@@ -215,9 +217,9 @@ pub fn agent_policy(workspace: &Path) -> String {
         r#"# zsentinel policy (AI agent)
 #
 # The agent may write only its workspace. /tmp and /dev/shm are not granted:
-# guard points HOME and TMPDIR inside the workspace instead.
+# zsentinel points HOME and TMPDIR inside the workspace instead.
 #
-#   zsentinel guard --policy this-file.toml -- <agent command>
+#   zsentinel run -p this-file.toml -- <agent command>
 
 name = "ai-agent"
 
@@ -249,7 +251,7 @@ udp_connect = [53]
 pub const STARTER_POLICY_ZAINIUM: &str = r#"# zsentinel policy (Zainium OS)
 #
 # Run a program with:
-#   zsentinel guard --policy this-file.toml -- <program> [args...]
+#   zsentinel run -p this-file.toml -- <program> [args...]
 #
 # Everything not listed here is off limits. Relative paths are taken from the
 # directory you run zsentinel in. Paths that do not exist are skipped.
@@ -276,7 +278,7 @@ read_write_paths = [
 pub const STARTER_POLICY_LINUX: &str = r#"# zsentinel policy (Linux)
 #
 # Run a program with:
-#   zsentinel guard --policy this-file.toml -- <program> [args...]
+#   zsentinel run -p this-file.toml -- <program> [args...]
 #
 # Everything not listed here is off limits. Relative paths are taken from the
 # directory you run zsentinel in. Paths that do not exist are skipped.
