@@ -53,7 +53,7 @@ jobs:
           bin=target/$TARGET/release/zsentinel
           file "$bin"
           file "$bin" | grep -q "static" || { echo "::error::zsentinel is not static"; exit 1; }
-      - name: Runtime tests on the release binary (verify, guard, watch)
+      - name: Runtime tests on the release binary (check, run, watch)
         run: sh ci/runtime-test.sh "target/$TARGET/release/zsentinel"
       - name: Package
         run: |
@@ -74,7 +74,7 @@ jobs:
         run: |
           mkdir /tmp/unpack && tar xzf "$NAME.tar.gz" -C /tmp/unpack
           /tmp/unpack/$NAME/zsentinel --version
-          /tmp/unpack/$NAME/zsentinel guard -p /tmp/unpack/$NAME/policies/read-only.toml -- true
+          /tmp/unpack/$NAME/zsentinel run -p /tmp/unpack/$NAME/policies/read-only.toml -- true
       - name: Source tarball builds on its own
         run: |
           tar xzf "$SRC-src.tar.gz" -C /tmp/unpack

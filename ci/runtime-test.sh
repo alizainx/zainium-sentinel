@@ -3,10 +3,10 @@
 #
 #   ci/runtime-test.sh path/to/zsentinel
 #
-# 1. verify: every escape this kernel's Landlock ABI can block must be
-#    blocked; the ones it cannot must make guard refuse an agent unless
+# 1. check: every escape this kernel's Landlock ABI can block must be
+#    blocked; the ones it cannot must make run refuse an agent unless
 #    --allow-weaker is given.
-# 2. guard: a policy error and a missing program must fail cleanly, and
+# 2. run: a policy error and a missing program must fail cleanly, and
 #    name lookups must work in an agent sandbox.
 # 3. watch (needs passwordless sudo): exec, write and connect must show up,
 #    and no OverlayFS-internal or relative paths.
@@ -18,18 +18,18 @@ fail() { echo "FAIL: $*" >&2; echo "::error::FAIL: $*"; exit 1; }
 tmp=$(mktemp -d)
 trap 'rc=$?; rm -rf "$tmp"; [ $rc -eq 0 ] || echo "::error::runtime-test.sh exited with $rc"' EXIT
 
-# --- the kernel's Landlock ABI, as guard reports it
-"$Z" guard -p policies/read-only.toml -- true 2>"$tmp/abi" || fail "guard could not run true: $(cat "$tmp/abi")"
+# --- the kernel's Landlock ABI, as run reports it
+"$Z" run -p policies/read-only.toml -- true 2>"$tmp/abi" || fail "run could not start true: $(cat "$tmp/abi")"
 abi=$(sed -n 's/.*enforced (Landlock ABI \([0-9]*\)).*/\1/p' "$tmp/abi")
 [ -n "$abi" ] || fail "no ABI in: $(cat "$tmp/abi")"
 echo "kernel $(uname -r), Landlock ABI $abi"
 echo "::notice::kernel $(uname -r), Landlock ABI $abi"
 
-# --- verify, with what this ABI must block
-"$Z" verify --allow-weaker >"$tmp/verify" || true
+# --- check, with what this ABI must block
+"$Z" check --allow-weaker >"$tmp/verify" || true
 cat "$tmp/verify"
 expect() { # expect <probe> blocked|open
-    line=$(grep -E "^[A-Za-z ]+ +$1 " "$tmp/verify") || fail "probe $1 missing from verify output"
+    line=$(grep -E "^[A-Za-z ]+ +$1 " "$tmp/verify") || fail "probe $1 missing from check output"
     case "$2:$line" in
         blocked:blocked*) ;;
         open:ESCAPED*) ;;
@@ -44,25 +44,25 @@ if [ "$abi" -ge 9 ]; then expect unix-socket blocked; else expect unix-socket op
 if [ "$abi" -ge 10 ]; then expect udp blocked; else expect udp open; fi
 
 # Without --allow-weaker an agent must be refused on a kernel with gaps,
-# and verify must pass with nothing escaped on one without.
+# and check must pass with nothing escaped on one without.
 if [ "$abi" -ge 10 ]; then
-    "$Z" verify >/dev/null || fail "verify failed on ABI $abi"
+    "$Z" check >/dev/null || fail "check failed on ABI $abi"
 else
-    if "$Z" verify >"$tmp/strict"; then fail "verify passed on ABI $abi, which has gaps"; fi
+    if "$Z" check >"$tmp/strict"; then fail "check passed on ABI $abi, which has gaps"; fi
     grep -q "NOT RUN" "$tmp/strict" || fail "agent was not refused on ABI $abi"
 fi
 
-# --- guard must fail cleanly on bad input
+# --- run must fail cleanly on bad input
 printf 'name = "x"\nread_only_pathz = ["/"]\n' >"$tmp/bad.toml"
-if "$Z" guard -p "$tmp/bad.toml" -- true 2>"$tmp/err"; then fail "misspelled key accepted"; fi
+if "$Z" run -p "$tmp/bad.toml" -- true 2>"$tmp/err"; then fail "misspelled key accepted"; fi
 grep -q "read_only_pathz" "$tmp/err" || fail "error does not name the bad key: $(cat "$tmp/err")"
-if "$Z" guard -p policies/read-only.toml -- /nonexistent/prog 2>/dev/null; then fail "missing program succeeded"; fi
+if "$Z" run -p policies/read-only.toml -- /nonexistent/prog 2>/dev/null; then fail "missing program succeeded"; fi
 
 # --- name lookups inside an agent sandbox. musl's getaddrinfo() with
 # AI_ADDRCONFIG connects UDP to 127.0.0.1:65535 first; glibc doesn't, so
 # the connect is also tried directly.
 if [ -d /overlayer/syshub ]; then agent=policies/ai-agent.toml; else agent=policies/ai-agent-linux.toml; fi
-"$Z" guard -p "$agent" --allow-weaker --workspace "$tmp/dns" -- python3 -c '
+"$Z" run -p "$agent" --allow-weaker -C "$tmp/dns" -- python3 -c '
 import socket
 socket.getaddrinfo("localhost", 443, flags=socket.AI_ADDRCONFIG)
 socket.socket(socket.AF_INET, socket.SOCK_DGRAM).connect(("127.0.0.1", 65535))
@@ -80,7 +80,7 @@ for f in policies/*.toml; do
     mine=$(toml "$f"); [ -n "$mine" ] || continue
     # The globbing happens out here: inside, HOME can't be listed.
     others=$(for d in $all; do case " $mine " in *" $d "*) ;; *) echo "$home/${d#\~/}" ;; esac; done)
-    out=$(cd "$home/project" && HOME="$home" "$Z" guard -p "$repo/$f" --allow-weaker -- sh -c '
+    out=$(cd "$home/project" && HOME="$home" "$Z" run -p "$repo/$f" --allow-weaker -- sh -c '
         mine=$1; shift
         for d in $mine; do d="$HOME/${d#\~/}"; touch "$d/p" 2>/dev/null || echo "cannot write $d"; done
         touch p 2>/dev/null || echo "cannot write the project"
@@ -98,7 +98,7 @@ if ! "$Z" watch --help >/dev/null 2>&1; then
 elif sudo -n true 2>/dev/null; then
     ws="$tmp/ws"
     sudo -n "$Z" watch -p policies/ai-agent-linux.toml --allow-weaker \
-        --workspace "$ws" -o "$tmp/events" \
+        -C "$ws" -o "$tmp/events" \
         -- sh -c 'echo hi > note.txt; cat note.txt; python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 443), 5)"' \
         || fail "watch failed"
     head -5 "$tmp/events"

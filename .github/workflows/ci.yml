@@ -9,7 +9,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # guard, verify, init-policy: no eBPF toolchain needed.
+  # run, check, init: no eBPF toolchain needed.
   userland:
     runs-on: ubuntu-latest
     steps:
@@ -24,7 +24,7 @@ jobs:
         run: cargo test
       - name: Build
         run: cargo build --release
-      - name: Runtime tests without watch (verify, guard)
+      - name: Runtime tests without watch (check, run)
         run: sh ci/runtime-test.sh target/release/zsentinel
 
   # The eBPF probe and `zsentinel watch`, then the same runtime tests with
@@ -54,7 +54,7 @@ jobs:
         run: cargo test --features zsentinel/watch
       - name: Build with watch
         run: cargo build --release --features zsentinel/watch
-      - name: Runtime tests (verify, guard, watch through sudo)
+      - name: Runtime tests (check, run, watch through sudo)
         run: sh ci/runtime-test.sh target/release/zsentinel
 
   # The README's build steps for each distro, run exactly as written (taken
@@ -102,15 +102,15 @@ jobs:
           [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
           ./target/release/zsentinel --help
           ./target/release/zsentinel watch --help
-          ./target/release/zsentinel init-policy --agent -o /tmp/p.toml
+          ./target/release/zsentinel init --agent -o /tmp/p.toml
           # just install put it in ~/.local, and -p finds policies there by
           # name. (Whether Landlock works inside a container is not the point
           # here, only the lookup.)
           for name in read-only read-only.toml; do
-            out=$(~/.local/bin/zsentinel guard -p "$name" -- true 2>&1) || true
+            out=$(~/.local/bin/zsentinel run -p "$name" -- true 2>&1) || true
             case "$out" in *"no policy"*) echo "$out"; exit 1;; esac
           done
-          if out=$(~/.local/bin/zsentinel guard -p no-such-policy -- true 2>&1); then exit 1; fi
+          if out=$(~/.local/bin/zsentinel run -p no-such-policy -- true 2>&1); then exit 1; fi
           case "$out" in *"no policy no-such-policy"*) ;; *) echo "$out"; exit 1;; esac
           just uninstall
           test ! -e ~/.local/bin/zsentinel
