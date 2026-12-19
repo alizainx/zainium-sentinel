@@ -1,7 +1,7 @@
 # zsentinel policy: Qwen Code, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p qwen -- qwen
+#   zsentinel run qwen
 #
 # The standalone install bundles Node.js in ~/.local/lib/qwen-code.
 #

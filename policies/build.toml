@@ -4,7 +4,7 @@
 # source tree, but write only the build output and scratch space. Keeps a
 # compromised or over-eager build script out of the rest of the system.
 #
-#   zsentinel guard --policy policies/build.toml -- cargo build --release
+#   zsentinel run -p build -- cargo build --release
 
 name = "build"
 

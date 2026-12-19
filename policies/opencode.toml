@@ -1,7 +1,7 @@
 # zsentinel policy: opencode, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p opencode -- opencode
+#   zsentinel run opencode
 #
 # opencode keeps its files in the four XDG folders, and always runs a
 # local service on 127.0.0.1:49374, so that port may be bound. Landlock

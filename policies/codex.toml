@@ -1,7 +1,7 @@
 # zsentinel policy: OpenAI Codex CLI, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p codex -- codex
+#   zsentinel run codex
 #
 # Everything Codex keeps is in ~/.codex: config, auth.json, sessions,
 # and the standalone install in ~/.codex/packages, so it may update itself.

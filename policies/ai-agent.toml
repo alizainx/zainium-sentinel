@@ -4,18 +4,18 @@
 # sealed base and the toolchain and write only its own workspace, so an agent
 # that goes wrong can't touch the system or another agent's files.
 #
-#   zsentinel guard --policy policies/ai-agent.toml -- <your agent command>
+#   zsentinel run -p ai-agent -- <your agent command>
 #
 # /tmp and /dev/shm are left out on purpose: they are shared, world-writable
-# tmpfs. guard gives the agent a private <workspace>/tmp and points HOME, TMPDIR
-# and the XDG folders inside the workspace. One workspace per agent: pass
-# --workspace /overlayer/agents/<id>/workspace. /overlayer/agents belongs to
+# tmpfs. zsentinel gives the agent a private <workspace>/tmp and points HOME,
+# TMPDIR and the XDG folders inside the workspace. One workspace per agent: pass
+# -C /overlayer/agents/<id>/workspace. /overlayer/agents belongs to
 # root, so create the workspace once and give it to the agent user:
 #
 #   elevate mkdir -p /overlayer/agents/<id>/workspace
 #   elevate chown <user> /overlayer/agents/<id>/workspace
 #
-# Until then guard stops with a clear error instead of running unconfined.
+# Until then zsentinel stops with a clear error instead of running unconfined.
 
 name = "zainium-ai-agent"
 

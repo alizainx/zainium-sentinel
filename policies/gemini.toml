@@ -1,7 +1,7 @@
 # zsentinel policy: Google Gemini CLI, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p gemini -- gemini
+#   zsentinel run gemini
 #
 # Gemini CLI runs on Node.js 20 or newer. A system Node and an npm global
 # install under /usr (or /overlayer) are covered by `system`; if npm puts

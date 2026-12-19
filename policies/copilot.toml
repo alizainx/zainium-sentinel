@@ -1,7 +1,7 @@
 # zsentinel policy: GitHub Copilot CLI, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p copilot -- copilot
+#   zsentinel run copilot
 #
 # The login goes to the desktop keyring when one is reachable. The
 # sandbox closes the session bus, so Copilot keeps the token in

@@ -1,7 +1,7 @@
 # zsentinel policy: Claude Code, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p claude -- claude
+#   zsentinel run claude
 #
 # Claude keeps the real HOME, so it finds ~/.claude and ~/.claude.json and
 # you don't log in again or copy anything. It may change only the folder

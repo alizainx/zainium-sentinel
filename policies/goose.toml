@@ -1,7 +1,7 @@
 # zsentinel policy: Block goose, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p goose -- goose
+#   zsentinel run goose
 #
 # goose keeps its files in the XDG folders. It can also read ~/.claude, which
 # this policy doesn't grant. ~/.agents is a skills folder Gemini reads too.

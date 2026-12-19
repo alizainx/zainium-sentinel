@@ -5,7 +5,7 @@
 # table, so every TCP and UDP port is closed. Good for inspecting or running an
 # untrusted tool that should not change anything.
 #
-#   zsentinel guard --policy policies/read-only.toml -- ./untrusted-tool
+#   zsentinel run -p read-only -- ./untrusted-tool
 
 name = "read-only"
 

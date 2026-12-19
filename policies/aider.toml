@@ -1,7 +1,7 @@
 # zsentinel policy: aider, with its own login and settings.
 #
 #   cd ~/my-project
-#   zsentinel guard -p aider -- aider
+#   zsentinel run aider
 #
 # aider is a Python program (3.10 to 3.14), usually installed with uv or
 # pipx. It reads API keys from ~/.env and keeps .aider* files in the git

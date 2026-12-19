@@ -3,12 +3,12 @@
 # For Arch, Fedora, Ubuntu, Debian and the like: the agent may read the system
 # and toolchain, and write only its own workspace.
 #
-#   zsentinel guard --policy policies/ai-agent-linux.toml -- <your agent command>
+#   zsentinel run -p ai-agent-linux -- <your agent command>
 #
 # /tmp and /dev/shm are left out on purpose: they are shared, world-writable
-# tmpfs. guard gives the agent a private <workspace>/tmp and points HOME, TMPDIR
-# and the XDG folders inside the workspace. One workspace per agent: pass
-# --workspace ~/agent-workspace/<id>.
+# tmpfs. zsentinel gives the agent a private <workspace>/tmp and points HOME,
+# TMPDIR and the XDG folders inside the workspace. One workspace per agent: pass
+# -C ~/agent-workspace/<id>.
 
 name = "ai-agent-linux"
 
