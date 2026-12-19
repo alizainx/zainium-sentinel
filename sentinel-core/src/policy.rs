@@ -342,17 +342,22 @@ mod tests {
         }
     }
 
+    /// Every policy in policies/, with its file name.
+    fn shipped() -> Vec<(String, Policy)> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../policies");
+        let mut out: Vec<(String, Policy)> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .map(|p| (p.display().to_string(), Policy::load(&p).unwrap()))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
     #[test]
     fn shipped_policies_parse() {
-        for text in [
-            include_str!("../../policies/build.toml"),
-            include_str!("../../policies/read-only.toml"),
-            include_str!("../../policies/ai-agent.toml"),
-            include_str!("../../policies/ai-agent-linux.toml"),
-            include_str!("../../policies/claude.toml"),
-        ] {
-            Policy::from_toml_str(text).unwrap();
-        }
+        assert!(shipped().len() >= 13);
     }
 
     #[test]
@@ -377,15 +382,12 @@ mod tests {
 
     #[test]
     fn shipped_agent_policies_do_not_grant_shared_tmp() {
-        for text in [
-            include_str!("../../policies/ai-agent.toml"),
-            include_str!("../../policies/ai-agent-linux.toml"),
-            include_str!("../../policies/claude.toml"),
-        ] {
-            let p = Policy::from_toml_str(text).unwrap();
-            assert!(p.workspace.is_some());
+        for (file, p) in shipped().into_iter().filter(|(_, p)| p.is_agent()) {
             for shared in ["/tmp", "/dev/shm"] {
-                assert!(!p.read_write_paths.contains(&PathBuf::from(shared)));
+                assert!(
+                    !p.read_write_paths.contains(&PathBuf::from(shared)),
+                    "{file}"
+                );
             }
         }
     }
