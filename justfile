@@ -49,7 +49,7 @@ pkg := "zsentinel-" + version + "-" + arch() + "-linux"
 
 # By default everything goes in ~/.local, for your user, on every distro and
 # on Zainium OS (where /overlayer/syshub is sealed and only zex writes to
-# it). guard finds the policies there by name: `zsentinel guard -p ai-agent`.
+# it). zsentinel finds the policies there by name: `zsentinel run claude`.
 # Give a folder to install somewhere else: `just install /opt/zsentinel`.
 
 # install zsentinel in DIR/bin and the policies in DIR/share/zsentinel (DIR: ~/.local)

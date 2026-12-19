@@ -7,7 +7,7 @@ seccomp), so there's no container or daemon, the sandbox needs no root, and
 it's a single Rust binary.
 
 ```console
-$ zsentinel guard -p policies/ai-agent.toml --workspace ~/agent-workspace \
+$ zsentinel run -p policies/ai-agent.toml -C ~/agent-workspace \
     -- sh -c 'echo hi > note.txt && cat note.txt; echo hi > /tmp/x'
 zsentinel: policy "zainium-ai-agent" enforced (Landlock ABI 11)
 zsentinel: workspace /home/you/agent-workspace
@@ -20,7 +20,9 @@ can normally write to.
 
 ## Commands
 
-**guard** starts a program under a policy, which is a TOML file. The
+**run** starts a program under a policy, which is a TOML file:
+`zsentinel run claude` uses the installed policy named after the program,
+and `-p` names another one. The
 program and everything it starts can read only `read_only_paths`, write
 only `read_write_paths` and its workspace, and use only the TCP and UDP
 ports the policy lists. Where the kernel supports it, unix sockets outside
@@ -30,16 +32,19 @@ seccomp filter handles what Landlock can't see: MPTCP, raw and ICMP
 sockets, io_uring, and TIOCSTI. The environment is cut down to a short
 allowlist, so API keys and tokens in your shell don't get through.
 
-**verify** runs a set of known escapes inside a sandbox on your machine
+**check** runs a set of known escapes inside a sandbox on your machine
 and tells you which ones the kernel blocked.
 
-**watch** runs a program under guard and logs every file it opens, every
+**watch** runs a program like run does and logs every file it opens, every
 program it executes and every socket it connects or binds, with full
 paths, as the kernel saw them. It uses eBPF and needs root to load the
 probe. The program itself still runs as you. Turning this log into a
 policy is the next thing I'm working on.
 
-**init-policy** writes a starter policy for the machine it runs on.
+**init** writes a starter policy for the machine it runs on, and **list**
+shows the installed policies.
+
+The old names `guard`, `verify` and `init-policy` still work.
 
 On Zainium OS the policies use the real system paths under /overlayer
 (there's no /usr), and each agent gets a workspace under /overlayer/agents.
@@ -60,8 +65,8 @@ tar xzf zsentinel-0.1.0-x86_64-linux.tar.gz
 
 Or build it yourself, see [Building](#building). `just install` then puts
 zsentinel in ~/.local/bin and the policies in
-~/.local/share/zsentinel/policies, for your user only, on any distro. guard
-finds those policies by name, so `-p ai-agent-linux` is enough. Your own
+~/.local/share/zsentinel/policies, for your user only, on any distro.
+zsentinel finds those policies by name, so `-p ai-agent-linux` is enough. Your own
 policies can go in ~/.config/zsentinel/policies, which is searched first.
 `just install /some/dir` puts them in /some/dir/bin and
 /some/dir/share/zsentinel instead; then pass policies by path. `just
@@ -77,7 +82,7 @@ full path: `sudo ~/.local/bin/zsentinel watch ...`.
 
 ## Requirements
 
-Linux 6.7 or newer. guard won't run on anything older. Newer kernels close
+Linux 6.7 or newer. zsentinel won't run on anything older. Newer kernels close
 more holes:
 
 | Kernel | Landlock ABI | What it adds |
@@ -87,11 +92,11 @@ more holes:
 | 7.1 | 9 | unix sockets outside the sandbox are blocked, including the D-Bus session bus that `systemd-run --user` goes through |
 | 7.2 | 10 | UDP is limited to the ports in the policy |
 
-An agent (a policy with a workspace) needs 7.1. On an older kernel guard
+An agent (a policy with a workspace) needs 7.1. On an older kernel zsentinel
 lists what stays open and won't start the agent unless you pass
 `--allow-weaker`.
 
-guard builds the sandbox for exactly the Landlock ABI the kernel reports.
+zsentinel builds the sandbox for exactly the Landlock ABI the kernel reports.
 If some part of a policy can't be enforced, it stops rather than run with
 less. Zainium's own kernel has everything turned on.
 
@@ -100,12 +105,12 @@ exists) and cgroup v2. Every 6.7+ kernel from Debian, Ubuntu, Fedora and
 Arch has both. It attaches with fentry, so `bpf` doesn't have to be in the
 LSM list. eBPF only watches; blocking is Landlock's job.
 
-guard and verify need no privileges. watch needs root to load the probe,
+run and check need no privileges. watch needs root to load the probe,
 since distros turn off unprivileged BPF.
 
 ## Building
 
-guard, verify and init-policy build with plain cargo (stable Rust 1.85 or
+run, check and init build with plain cargo (stable Rust 1.85 or
 newer):
 
 ```sh
@@ -178,10 +183,10 @@ Either way the binary is built in `target/release/zsentinel` before
 ### 1. Make a policy
 
 ```sh
-zsentinel init-policy --agent --output agent-policy.toml
+zsentinel init --agent -o agent-policy.toml
 ```
 
-init-policy writes paths that fit the machine: the system under /overlayer
+init writes paths that fit the machine: the system under /overlayer
 on Zainium OS, and /usr, /lib, /bin and /etc elsewhere. Without `--agent`
 you get a general starter policy instead. The agent policy on Zainium:
 
@@ -200,19 +205,19 @@ read_write_paths = [
 ]
 ```
 
-The workspace is the only folder the agent can write to. guard creates it
+The workspace is the only folder the agent can write to. zsentinel creates it
 with mode 0700 and a private `tmp/` inside, and points HOME, TMPDIR and the
 XDG folders there. An agent never gets /tmp or /dev/shm.
 
 ### 2. Run something in it
 
 ```sh
-zsentinel guard --policy agent-policy.toml -- ./my-agent-script.sh
+zsentinel run -p agent-policy.toml -- ./my-agent-script.sh
 ```
 
 If the script, or anything it starts, tries to write outside its workspace
 and `read_write_paths`, the kernel refuses with EACCES. Give each agent its
-own folder with `--workspace`.
+own folder with `-C`.
 
 On Zainium OS /overlayer/agents belongs to root, so create the workspace
 once and hand it to the agent's user:
@@ -220,11 +225,11 @@ once and hand it to the agent's user:
 ```sh
 elevate mkdir -p /overlayer/agents/<id>/workspace
 elevate chown <user> /overlayer/agents/<id>/workspace
-zsentinel guard --policy policies/ai-agent.toml \
-  --workspace /overlayer/agents/<id>/workspace -- ./my-agent-script.sh
+zsentinel run -p ai-agent -C /overlayer/agents/<id>/workspace \
+  -- ./my-agent-script.sh
 ```
 
-Until you do, guard stops with an error. On other distros the default
+Until you do, zsentinel stops with an error. On other distros the default
 workspace is ~/agent-workspace and needs no setup.
 
 ### 3. Run a coding agent with its own login
@@ -235,13 +240,13 @@ again:
 
 ```sh
 cd ~/my-project
-zsentinel guard -p claude -- claude
+zsentinel run claude
 ```
 
 The agent may change the folder you start it in, its own files (for Claude
 ~/.claude and ~/.claude.json) and a private tmp in ~/.cache/zsentinel/tmp.
 The rest of your home, /tmp, the session bus and the other agents' files
-stay closed. guard refuses to start from your home folder itself, since
+stay closed. zsentinel refuses to start from your home folder itself, since
 that would open all of it. The same file works on Zainium OS and on other
 distros.
 
@@ -249,7 +254,7 @@ Four settings make this work:
 
 ```toml
 system = true            # this OS's programs and libraries, read-only
-workspace = "."          # the folder guard is started in
+workspace = "."          # the folder zsentinel is started in
 keep_home = true         # HOME stays real; TMPDIR is a private folder
 agent_dirs = ["~/.claude"]   # read-write, created 0700 if missing
 ```
@@ -266,7 +271,7 @@ Policies like this ship for these agents, each with only its own folders:
 | `gemini` | Gemini CLI | ~/.gemini, ~/.agents |
 | `opencode` | opencode | its four XDG folders, ~/.opencode/bin |
 | `aider` | aider | ~/.aider, reads ~/.aider.conf.yml and ~/.env |
-| `cursor` | Cursor CLI | ~/.cursor, ~/.config/cursor |
+| `cursor-agent` | Cursor CLI | ~/.cursor, ~/.config/cursor |
 | `goose` | goose | its three XDG folders, ~/.agents |
 | `copilot` | GitHub Copilot CLI | ~/.copilot, ~/.cache/copilot |
 | `qwen` | Qwen Code | ~/.qwen |
@@ -290,7 +295,7 @@ udp_connect = [53]         # DNS
 
 These are ports, not hosts, so 443 reaches any HTTPS server.
 
-When a policy opens any UDP port, guard also opens UDP 65535. musl's
+When a policy opens any UDP port, zsentinel also opens UDP 65535. musl's
 `getaddrinfo()` connects to 127.0.0.1:65535 to see whether IPv4 and IPv6
 work, and without that port every lookup that uses `AI_ADDRCONFIG` fails.
 Landlock can't limit the port to loopback, so like 53 it's open to any
@@ -299,7 +304,7 @@ host.
 ### 5. Check your machine
 
 ```sh
-zsentinel verify
+zsentinel check
 ```
 
 It tries each known escape inside an agent sandbox (leaking an API key,
@@ -310,11 +315,11 @@ and a few more) and prints which ones were blocked.
 ### 6. See what a program does
 
 ```sh
-elevate zsentinel watch -p policies/ai-agent.toml -o events.txt \
+elevate zsentinel watch -p ai-agent -o events.txt \
   -- sh -c 'echo hi > note.txt; cat note.txt; python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 443), 3)"'
 ```
 
-sudo works too. The program runs under guard, as you. Here's events.txt
+sudo works too. The program runs in its sandbox, as you. Here's events.txt
 from Zainium, minus the reads:
 
 ```
