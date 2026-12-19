@@ -257,6 +257,27 @@ agent_dirs = ["~/.claude"]   # read-write, created 0700 if missing
 A file such as ~/.claude.json has to exist already, because the agent can't
 create files in HOME. Claude makes it on its first run outside the sandbox.
 
+Policies like this ship for these agents, each with only its own folders:
+
+| `-p` | Agent | Its folders |
+|---|---|---|
+| `claude` | Claude Code | ~/.claude, ~/.claude.json |
+| `codex` | OpenAI Codex CLI | ~/.codex |
+| `gemini` | Gemini CLI | ~/.gemini, ~/.agents |
+| `opencode` | opencode | its four XDG folders, ~/.opencode/bin |
+| `aider` | aider | ~/.aider, reads ~/.aider.conf.yml and ~/.env |
+| `cursor` | Cursor CLI | ~/.cursor, ~/.config/cursor |
+| `goose` | goose | its three XDG folders, ~/.agents |
+| `copilot` | GitHub Copilot CLI | ~/.copilot, ~/.cache/copilot |
+| `qwen` | Qwen Code | ~/.qwen |
+
+So Claude can't read Codex's login, Codex can't read Claude's, and so on.
+Gemini and goose share ~/.agents, a common skills folder. Only the Claude
+policy has been run with the real agent so far; the others are written
+from each agent's docs and source, and CI checks that each one can write
+its own folders and nothing of the others'. Log in once outside the
+sandbox: most logins listen on a localhost port the policies don't open.
+
 ### 4. Network
 
 Every port is closed unless the policy opens it:
