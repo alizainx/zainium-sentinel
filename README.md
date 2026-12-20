@@ -38,8 +38,10 @@ and tells you which ones the kernel blocked.
 **watch** runs a program like run does and logs every file it opens, every
 program it executes and every socket it connects or binds, with full
 paths, as the kernel saw them. It uses eBPF and needs root to load the
-probe. The program itself still runs as you. Turning this log into a
-policy is the next thing I'm working on.
+probe. The program itself still runs as you.
+
+**learn** does what watch does and then writes a policy from the log: the
+policy you started from, plus the folders and ports the program used.
 
 **init** writes a starter policy for the machine it runs on, and **list**
 shows the installed policies.
@@ -334,6 +336,42 @@ Each exec is followed by one for the ELF loader (musl's libc.so here).
 Without `-o` the events go to stderr. OverlayFS opens files on its own
 internal mounts too; those are the kernel's, not the program's, so watch
 leaves them out.
+
+### 7. Learn a policy
+
+```sh
+cd ~/my-project
+elevate zsentinel learn -p claude -o claude-learned.toml claude
+zsentinel run -p ./claude-learned.toml claude
+```
+
+learn runs the program the way watch does, inside the policy you give it,
+not unconfined: an agent fed a poisoned repo would do its damage exactly
+while you're learning. The open hook fires before Landlock decides, so
+opening an existing file the policy doesn't allow still shows up in the log,
+and the new policy can allow it. Creating a new file in a folder the policy
+doesn't grant is refused earlier and doesn't show up. If the program stops
+early because something was refused, run learn again with the learned
+policy as `-p`, or start from a looser one.
+
+What ends up in the file:
+
+- a folder per thing used, not a file: the program's folder under HOME
+  (~/.npm, ~/.config/goose), the containing folder elsewhere. Agents often
+  write by temp file and rename, which a rule for one file doesn't survive.
+- folders the program wrote under HOME go in `agent_dirs`, so a later run
+  can create them.
+- every learned line says how many events led to it and gives an example.
+- ~/.ssh, ~/.gnupg, ~/.aws, ~/.kube, ~/.docker, ~/.netrc, ~/.npmrc, keyrings,
+  .env files outside the project and HOME itself are never granted. They are
+  listed at the end of the file with the unix sockets, which aren't granted
+  either.
+- if events were lost while watching, the file says so at the top.
+
+The events are kept next to the policy in `claude-learned.toml.events`.
+`zsentinel learn -p claude --from events.txt -o new.toml` builds a policy
+from a log you already have, without root. It's one run's worth of
+behaviour, so read it before you use it.
 
 ## Layout
 
