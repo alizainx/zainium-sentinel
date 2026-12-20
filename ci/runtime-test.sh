@@ -87,7 +87,7 @@ for f in policies/*.toml; do
         cat ~/.ssh/id_ed25519 2>/dev/null && echo "read ~/.ssh"
         ls ~ >/dev/null 2>&1 && echo "listed HOME"
         for d in "$@"; do ls "$d" >/dev/null 2>&1 && echo "read $d"; done
-        true' sh "$mine" $others 2>&1 | grep -v '^zsentinel: ') || true
+        true' sh "$mine" $others 2>"$tmp/agent-err") || fail "$f: run failed: $(cat "$tmp/agent-err")"
     [ -z "$out" ] || fail "$f: $(echo "$out" | tr '\n' '|')"
     echo "$f: own folders writable, other agents and HOME closed"
 done
