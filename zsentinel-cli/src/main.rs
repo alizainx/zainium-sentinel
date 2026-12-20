@@ -67,6 +67,33 @@ enum Cmd {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
+    /// Run a program like watch does and write a policy for what it did
+    /// (needs root), or with --from write one from a watch log.
+    Learn {
+        /// The policy to start from and to run under. Default: the one
+        /// named after the program. Needed with --from.
+        #[arg(short, long)]
+        policy: Option<PathBuf>,
+        /// The project or workspace folder, instead of the policy's.
+        #[arg(short = 'C', long = "dir", alias = "workspace")]
+        dir: Option<PathBuf>,
+        /// Run an agent even when this kernel leaves known escapes open.
+        #[arg(long)]
+        allow_weaker: bool,
+        /// Where to write the policy. The events go next to it, in
+        /// FILE.events.
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Overwrite the policy file if it already exists.
+        #[arg(long)]
+        force: bool,
+        /// Learn from this watch log instead of running anything.
+        #[arg(long, conflicts_with = "command")]
+        from: Option<PathBuf>,
+        /// The program and its arguments, as for run.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<OsString>,
+    },
     #[command(name = "__probe", hide = true)]
     Probe { name: String, arg: String },
 }
@@ -114,6 +141,32 @@ fn main() -> Result<ExitCode> {
             agent,
             dir,
         } => init_policy(output, force, agent, dir).map(|()| ExitCode::SUCCESS),
+        Cmd::Learn {
+            policy,
+            dir,
+            allow_weaker,
+            output,
+            force,
+            from,
+            command,
+        } => {
+            if !force && output.exists() {
+                bail!(
+                    "{} already exists (use --force to overwrite)",
+                    output.display()
+                );
+            }
+            if let Some(from) = from {
+                let policy = policy.context("--from needs -p, the policy the watched run used")?;
+                let policy = zsentinel_core::find_policy(&policy, &zsentinel_core::policy_dirs())?;
+                return learn_from(&policy, dir.as_deref(), &from, &output)
+                    .map(|()| ExitCode::SUCCESS);
+            }
+            if command.is_empty() {
+                bail!("give a program to learn from, or --from a watch log");
+            }
+            learn_live(policy, dir, allow_weaker, output, command)
+        }
         Cmd::Run(run) => {
             let policy = policy_for(
                 run.policy.as_deref(),
@@ -142,6 +195,103 @@ fn policy_for(arg: Option<&Path>, command: &[OsString], dirs: &[PathBuf]) -> Res
             name.to_string_lossy()
         )
     })
+}
+
+/// learn with a program: watch it, then learn from the log as the user.
+#[cfg(feature = "watch")]
+fn learn_live(
+    policy: Option<PathBuf>,
+    dir: Option<PathBuf>,
+    allow_weaker: bool,
+    output: PathBuf,
+    command: Vec<OsString>,
+) -> Result<ExitCode> {
+    let policy = policy_for(policy.as_deref(), &command, &zsentinel_core::policy_dirs())?;
+    let policy = std::fs::canonicalize(&policy)
+        .with_context(|| format!("cannot open {}", policy.display()))?;
+    let mut events = output.clone().into_os_string();
+    events.push(".events");
+    let mut again: Vec<OsString> = vec!["-p".into(), policy.clone().into()];
+    if let Some(d) = &dir {
+        again.extend(["-C".into(), d.clone().into()]);
+    }
+    again.extend([
+        "--force".into(),
+        "--from".into(),
+        events.clone(),
+        "-o".into(),
+        output.into(),
+    ]);
+    watch::learn(
+        watch::Args {
+            policy,
+            workspace: dir,
+            allow_weaker,
+            output: Some(events.into()),
+            command,
+        },
+        again,
+    )
+}
+
+#[cfg(not(feature = "watch"))]
+fn learn_live(
+    _: Option<PathBuf>,
+    _: Option<PathBuf>,
+    _: bool,
+    _: PathBuf,
+    _: Vec<OsString>,
+) -> Result<ExitCode> {
+    bail!("this zsentinel was built without watch, so it can only learn --from a watch log")
+}
+
+/// Build a policy from a watch log and the policy the run used.
+fn learn_from(policy_path: &Path, dir: Option<&Path>, from: &Path, output: &Path) -> Result<()> {
+    use zsentinel_core::learn;
+    let base = Policy::load(policy_path)?;
+    let log =
+        std::fs::read_to_string(from).with_context(|| format!("cannot read {}", from.display()))?;
+    let home = std::env::var_os("HOME").context("HOME is not set")?;
+    let home = std::fs::canonicalize(&home).unwrap_or_else(|_| PathBuf::from(home));
+
+    // What the run was allowed, the same way run works it out.
+    let paths = zsentinel_core::resolve_paths(&base);
+    let mut read_write = paths.read_write;
+    let workspace = dir
+        .map(Path::to_path_buf)
+        .or_else(|| base.workspace.clone())
+        .and_then(|w| zsentinel_core::workspace::expand_home(&w).ok())
+        .and_then(|w| std::fs::canonicalize(w).ok());
+    if let Some(ws) = &workspace {
+        read_write.push(ws.clone());
+        if base.keep_home {
+            read_write.push(home.join(".cache/zsentinel/tmp").join(&base.name));
+        }
+    }
+    let allowed = learn::Allowed {
+        read_only: paths.read_only,
+        read_write,
+        home: home.clone(),
+        workspace,
+    };
+
+    let events: Vec<learn::Event> = log.lines().filter_map(learn::parse_line).collect();
+    let learned = learn::learn(&events, &allowed);
+    let dropped = learn::lost_events(&log);
+    std::fs::write(output, learn::render(&base, &learned, &home, dropped))
+        .with_context(|| format!("cannot write {}", output.display()))?;
+    let ports = learned.tcp_connect.len() + learned.tcp_bind.len() + learned.udp_connect.len();
+    eprintln!(
+        "zsentinel: wrote {} from {} events: {} paths and {ports} ports added, {} things not granted",
+        output.display(),
+        events.len(),
+        learned.paths.len(),
+        learned.not_granted.len()
+    );
+    if dropped > 0 {
+        eprintln!("zsentinel: warning: {dropped} events were lost, so the policy is incomplete");
+    }
+    Ok(())
 }
 
 /// Each policy folder, and the policies in it with the first line of

@@ -157,6 +157,8 @@ fn run(args: &Args, user: &User, cgroup: &Cgroup, out: &mut dyn Write) -> Result
     let dropped = dropped.get(&0, 0).unwrap_or(0);
     if dropped > 0 {
         eprintln!("zsentinel: warning: {dropped} events were lost (the buffer was full)");
+        // learn reads this back and marks the policy as incomplete.
+        writeln!(out, "{}{dropped}", zsentinel_core::learn::LOST_PREFIX)?;
     }
 
     Ok(match (status.code(), status.signal()) {
@@ -252,20 +254,25 @@ fn run_command(args: &Args, user: &User, cgroup: &Cgroup) -> Result<Command> {
         cmd.arg("--allow-weaker");
     }
     cmd.arg("--").args(&args.command);
-    // elevate gives root's HOME; run's env allowlist passes these through.
+    as_user(&mut cmd, user, Some(cgroup.procs_fd));
+    Ok(cmd)
+}
+
+/// Run `cmd` as `user` with their HOME (elevate gives root's; run's env
+/// allowlist passes these through), joining the cgroup behind `procs` first.
+fn as_user(cmd: &mut Command, user: &User, procs: Option<libc::c_int>) {
     cmd.env("HOME", &user.home)
         .env("USER", &user.name)
         .env("LOGNAME", &user.name)
         .env("SHELL", &user.shell);
-
-    let procs = cgroup.procs_fd;
     let (uid, gid, groups) = (user.uid, user.gid, user.groups.clone());
     // SAFETY: the closure runs between fork and exec, so it only makes raw
     // syscalls on data prepared beforehand; it allocates nothing.
     unsafe {
         cmd.pre_exec(move || {
             // Join the cgroup ("0" means this process) while still root.
-            if libc::write(procs, b"0".as_ptr().cast(), 1) != 1
+            let joined = procs.is_none_or(|fd| libc::write(fd, b"0".as_ptr().cast(), 1) == 1);
+            if !joined
                 || libc::setgroups(groups.len(), groups.as_ptr()) != 0
                 || libc::setgid(gid) != 0
                 || libc::setuid(uid) != 0
@@ -275,7 +282,31 @@ fn run_command(args: &Args, user: &User, cgroup: &Cgroup) -> Result<Command> {
             Ok(())
         });
     }
-    Ok(cmd)
+}
+
+/// `zsentinel learn` with a program: watch it into `events`, then run
+/// `zsentinel learn --from events` as the user, so the policy is built
+/// with their HOME and belongs to them. `learn_args` are the options for
+/// that second step.
+pub fn learn(args: Args, learn_args: Vec<OsString>) -> Result<ExitCode> {
+    let user = invoking_user()?;
+    let program = watch(args)?;
+    let mut cmd = Command::new(std::env::current_exe()?);
+    cmd.arg("learn").args(&learn_args);
+    as_user(&mut cmd, &user, None);
+    let status = cmd
+        .status()
+        .context("cannot start zsentinel learn --from")?;
+    if program != ExitCode::SUCCESS {
+        eprintln!(
+            "zsentinel: note: the program did not exit cleanly; the policy covers what it did up to then"
+        );
+    }
+    Ok(if status.success() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }
 
 /// The uid sudo reports in SUDO_UID, or else the login uid the kernel keeps
