@@ -5,6 +5,7 @@
 
 pub mod btf;
 pub mod env;
+pub mod learn;
 pub mod policy;
 pub mod sandbox;
 pub mod seccomp;
