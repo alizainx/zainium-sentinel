@@ -20,10 +20,10 @@ can normally write to.
 
 ## Commands
 
-**run** starts a program under a policy, which is a TOML file:
-`zsentinel run claude` uses the installed policy named after the program,
-and `-p` names another one. The
-program and everything it starts can read only `read_only_paths`, write
+**run** starts a program under a policy, which is a TOML file.
+`zsentinel run claude` uses the installed policy named after the program;
+`-p` picks another one by name or path, and `-C` the folder it may change.
+The program and everything it starts can read only `read_only_paths`, write
 only `read_write_paths` and its workspace, and use only the TCP and UDP
 ports the policy lists. Where the kernel supports it, unix sockets outside
 the sandbox are blocked too (so no D-Bus, and no `systemd-run --user`
@@ -55,7 +55,10 @@ On Debian, Ubuntu, Fedora and Arch they use the usual /usr, /lib and /etc.
 ## Install
 
 The [releases page](https://github.com/alizainx/zainium-sentinel/releases)
-has a static x86_64 binary with watch included:
+has a static x86_64 binary with watch included. 0.1.0 is older than the
+commands above: it has `guard -p FILE --`, `verify` and `watch`, but no
+`run`, `learn`, `list`, agent policies or name lookup. Build from source
+for those until the next release.
 
 ```sh
 curl -LO https://github.com/alizainx/zainium-sentinel/releases/download/v0.1.0/zsentinel-0.1.0-x86_64-linux.tar.gz
@@ -68,19 +71,23 @@ tar xzf zsentinel-0.1.0-x86_64-linux.tar.gz
 Or build it yourself, see [Building](#building). `just install` then puts
 zsentinel in ~/.local/bin and the policies in
 ~/.local/share/zsentinel/policies, for your user only, on any distro.
-zsentinel finds those policies by name, so `-p ai-agent-linux` is enough. Your own
-policies can go in ~/.config/zsentinel/policies, which is searched first.
-`just install /some/dir` puts them in /some/dir/bin and
+`zsentinel list` shows where it looks for policies by name:
+
+1. ~/.config/zsentinel/policies, for your own
+2. ~/.local/share/zsentinel/policies, where `just install` puts them
+3. on Zainium OS, /overlayer/syshub/etc/zsentinel/policies, which come with
+   the system
+
+`just install /some/dir` puts everything in /some/dir/bin and
 /some/dir/share/zsentinel instead; then pass policies by path. `just
 release` builds everything and packs `dist/` with the same three files as
 a GitHub release: the binary with the policies, the source, and
 SHA256SUMS.
-On Zainium OS it also looks in /overlayer/syshub/etc/zsentinel/policies,
-for policies that come with the system.
 
 ~/.local/bin is on PATH by default on Debian, Ubuntu and Fedora; on Arch
-add it yourself. sudo and elevate don't search it, so for watch give the
-full path: `sudo ~/.local/bin/zsentinel watch ...`.
+add it yourself. sudo and elevate don't search it, so for watch and learn
+give full paths, to zsentinel and to the program:
+`elevate ~/.local/bin/zsentinel watch -p claude -- "$(command -v claude)"`.
 
 ## Requirements
 
@@ -112,8 +119,8 @@ since distros turn off unprivileged BPF.
 
 ## Building
 
-run, check and init build with plain cargo (stable Rust 1.85 or
-newer):
+Everything but watch and live learning builds with plain cargo (stable
+Rust 1.85 or newer):
 
 ```sh
 cargo build --release
@@ -207,9 +214,9 @@ read_write_paths = [
 ]
 ```
 
-The workspace is the only folder the agent can write to. zsentinel creates it
-with mode 0700 and a private `tmp/` inside, and points HOME, TMPDIR and the
-XDG folders there. An agent never gets /tmp or /dev/shm.
+The workspace is the only folder the agent can write to. zsentinel creates
+it with mode 0700 and a private `tmp/` inside, and points HOME, TMPDIR and
+the XDG folders there. An agent never gets /tmp or /dev/shm.
 
 ### 2. Run something in it
 
@@ -317,15 +324,15 @@ and a few more) and prints which ones were blocked.
 ### 6. See what a program does
 
 ```sh
-elevate zsentinel watch -p ai-agent -o events.txt \
+elevate ~/.local/bin/zsentinel watch -p ai-agent -C ~/agent-ws -o events.txt \
   -- sh -c 'echo hi > note.txt; cat note.txt; python3 -c "import socket; socket.create_connection((\"1.1.1.1\", 443), 3)"'
 ```
 
-sudo works too. The program runs in its sandbox, as you. Here's events.txt
-from Zainium, minus the reads:
+sudo works too. The program runs in its sandbox, as you, and events.txt is
+yours. Here it is from Zainium, minus the reads:
 
 ```
-35902 sh              write /home/you/.cache/zs-watch/ws/note.txt
+35902 sh              write /home/you/agent-ws/note.txt
 35903 sh              exec  /overlayer/syshub/bin/cat
 35903 sh              exec  /overlayer/syshub/x86_64-zainium-linux-musl/lib/libc.so
 35902 sh              exec  /overlayer/syshub/bin/python3.14
@@ -341,7 +348,7 @@ leaves them out.
 
 ```sh
 cd ~/my-project
-elevate zsentinel learn -p claude -o claude-learned.toml claude
+elevate ~/.local/bin/zsentinel learn -p claude -o claude-learned.toml -- "$(command -v claude)"
 zsentinel run -p ./claude-learned.toml claude
 ```
 
@@ -377,7 +384,7 @@ behaviour, so read it before you use it.
 
 | Folder | Crate | What's in it |
 |---|---|---|
-| `sentinel-core/` | zsentinel-core | policy format, Landlock, seccomp, env allowlist |
+| `sentinel-core/` | zsentinel-core | policy format, Landlock, seccomp, env allowlist, learning |
 | `zsentinel-cli/` | zsentinel | the `zsentinel` command |
 | `sentinel-ebpf/` | (not published) | the eBPF probe, built with aya |
 | `sentinel-common/` | zsentinel-common | the event type the probe and the CLI share |
